@@ -1,0 +1,281 @@
+\section{MDD sensitivity and implementation ablations}
+\label{app:mdd-sensitivity}
+
+\subsection{\rev{Matched component controls}}
+\label{app:matched-component-controls}
+
+\rev{Across all six corruptions and five severities at $W=64$,
+we evaluate three separate matched controls.
+With membrane features and the Mahalanobis scorer otherwise fixed,
+adding spatial features to moments improves AUROC from .648 to .706.
+With branches and two-sided transforms fixed, branch standardization
+improves .690 to .785. With the same features and Mahalanobis scorer,
+two-sided scoring reduces .706 to .665. These results support spatial features and branch calibration, while showing that two-sided scoring does not always help.}
+
+
+\subsection{\rev{Baseline adaptations and settings}}
+\label{app:baseline-settings}
+
+\rev{We replace each baseline's feature extractor with the host
+features listed in Table~\ref{tab:baseline-settings}.
+Gaussian Mahalanobis fits one global Gaussian instead of a separate
+Gaussian for each class, since a detection frame can contain multiple
+classes or none. FDE-Glow uses the host's 256-D embedding with adjusted
+coupling dimensions and is fitted without augmentation on naturally
+varying clean recordings.
+\newline
+Fitting uses clean data only, with seed 42; spatial pooling excludes padding.}
+
+\begin{table}[H]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.1}
+\caption{\rev{Implementation settings for the adapted baselines.}}
+\label{tab:baseline-settings}
+\rev{%
+\begin{tabular}{@{}p{0.17\linewidth}p{0.36\linewidth}p{0.41\linewidth}@{}}
+\toprule
+Method & Features & Settings and anomaly score \\
+\midrule
+Membrane-kNN
+& Final PLIF post-step membranes; bin mean and spatial GAP;
+256-D; L2-normalized
+& $k=50$; squared L2 distance to the $k$th neighbour \\
+\addlinespace
+Spike-count-kNN
+& Final PLIF spikes; bin sum and spatial GAP;
+256-D; L2-normalized
+& $k=50$; squared L2 distance to the $k$th neighbour \\
+\addlinespace
+DIME
+& Final ANN GAP; 256-D
+& Uncentered SVD retaining 99\% energy;
+distance to the fitted subspace \\
+\addlinespace
+Gaussian Mahalanobis
+& Final ANN GAP; 256-D
+& One Gaussian; Ledoit--Wolf covariance;
+squared Mahalanobis distance \\
+\addlinespace
+PatchCore
+& ANN stages 2 and 3; 384-D patch features
+& $3\times3$ patches, stride 1; 100,000 candidates;
+1\% approximate-greedy coreset;
+maximum patch nearest-neighbour distance \\
+\addlinespace
+FDE-Glow
+& Final ANN GAP; 256-D; L2-normalized
+& 10 flow blocks; Adam, learning rate $10^{-4}$;
+batch 256; no augmentation;
+negative log likelihood \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+
+
+
+\subsection{\texorpdfstring{\rev{Matched score-window comparison}}{Matched score-window comparison}}
+\label{app:matched-score-windows}
+
+\rev{We compare all five monitors at matching window lengths,
+averaging AUROC across all corruptions and severities on 12 test
+recordings. Features and fitted parameters remain fixed across $W$.}
+
+\begin{table}[t]
+\centering\small
+\caption{\rev{Mean AUROC at matched score-window lengths.}}
+\label{tab:matched-score-windows}
+\rev{
+\resizebox{0.85\linewidth}{!}{
+\begin{tabular}{lccccc}
+\toprule
+$W$ & Input statistics & Random membranes & Trained membranes
+& Spike statistics & ANN features \\
+\midrule
+1   & .658 & .689 & \textbf{.738} & .702 & .537 \\
+64  & .697 & .717 & \textbf{.785} & .733 & .530 \\
+128 & .722 & .737 & \textbf{.810} & .751 & .524 \\
+\bottomrule
+\end{tabular}
+}}
+\end{table}
+\newpage
+\subsection{\texorpdfstring{\rev{Descriptor and score distributions}}{Descriptor and score distributions}}
+\label{app:descriptor-score-distributions}
+
+\rev{We visualize clean and S1--S5 distribution}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{figures/distribution_descriptors.png}
+\caption{\rev{Spatial-dropout descriptor distributions at L1 and L4.}}
+\label{fig:representation-descriptors}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/distribution_scores.png}
+\caption{\rev{Final $W=64$ score distributions}}
+\label{fig:representation-scores}
+\end{figure}
+
+\rev{Dropout shifts membrane scores toward higher values, while
+polarity-flip distributions largely overlap. Individual descriptor
+summaries can overlap even when the complete detector separates
+the conditions.}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/appendix_descriptor_distributions.png}
+\caption{\rev{Additional L1/L4 membrane and spike descriptors:}}
+\label{fig:additional-descriptor-distributions}
+\end{figure}
+
+\subsection{\texorpdfstring{\rev{Cross-frame PLIF state}}{Cross-frame PLIF state}}
+\label{app:plif-state-control}
+
+\rev{We compare resetting PLIF state each frame with carrying it
+between frames, keeping architecture, weights, and descriptors fixed.
+Each policy has its own MDD fitted on the same clean fitting
+and separate calibration recordings. We test held-out
+frames at S5.}
+
+\begin{table}[H]
+\centering\small
+\caption{\rev{S5 AUROC differences from retaining cross-frame
+PLIF state.}}
+\label{tab:plif-state-control}
+\rev{
+\resizebox{0.40\linewidth}{!}{
+\begin{tabular}{lrr}
+\toprule
+Corruption & $W=1$ difference & $W=64$ difference \\
+\midrule
+Hot pixel & .000 & .000 \\
+Event flood & $+.052$ & $-.038$ \\
+Temporal jitter & $+.162$ & $+.113$ \\
+Polarity flip & $-.031$ & $-.038$ \\
+Event-rate shift & $+.138$ & $+.231$ \\
+Spatial dropout & $+.042$ & $+.088$ \\
+\midrule
+Mean & $\mathbf{+.060}$ & $\mathbf{+.059}$ \\
+\bottomrule
+\end{tabular}
+}}
+\end{table}
+
+\rev{State carry improves mean AUROC at both window lengths,
+with gains varying by corruption. This tests added cross-frame
+state separately from the original reset-based results.
+Each prefix provides four $W=64$ windows.}
+
+\subsection{\texorpdfstring{\rev{Additional corruptions with frozen MDD}}{Additional corruptions with frozen MDD}} \label{app:additional-corruptions}  \rev{We evaluate v2e-inspired histogram perturbations and readout stressors beyond Gen1-C. Host weights, descriptors, fitted MDD parameters, calibration, and score directions remain frozen. On a subset of sequences, clean task mAP is 35.03\%. We test five severities; Table~\ref{tab:additional-corruptions} shows S5. These operators act directly on event histograms, rather than re-running the raw-event v2e simulator.}  \begin{table}[H] \centering\small \setlength{\tabcolsep}{4pt} \caption{\rev{Additional S5 corruptions: task mAP, absolute mAP loss in percentage points, and frozen-MDD AUROC at $W=64$. Losses are calculated before rounding.}} \label{tab:additional-corruptions} \rev{ \resizebox{0.85\linewidth}{!}{ \begin{tabular}{lrrr} \toprule Corruption & Task mAP & mAP loss (pp) & MDD AUROC \\ \midrule Threshold-mismatch approximation & 34.74\% & 0.29 & .563 \\ Background-count noise & 26.09\% & 8.94 & .929 \\ Readout-throughput thinning & 29.24\% & 5.79 & .420 \\ Refractory-cap approximation & 35.00\% & 0.03 & .571 \\ Temporal packet loss & 26.16\% & 8.86 & .920 \\ \bottomrule \end{tabular} }} \end{table}  \rev{At S4, background counts and packet loss cause mAP losses of 5.35 and 5.72 points, with AUROCs of .750 and .875. Frozen MDD therefore detects harmful changes beyond the original suite, although harmful throughput thinning remains a failure. A}  
+
+
+\subsection{\texorpdfstring{\rev{Acute failures and two-tier alarms}}{Acute failures and two-tier alarms}} \label{app:two-tier-alarms}  \rev{We combine a per-frame input-statistic alarm ($W=1$) with a membrane alarm using a trailing 64-frame mean, triggering when either branch exceeds its threshold. Thresholds are set on separate clean calibration recordings at a 1\% alarm-active-frame budget for each system, including the joint alarm.}  \rev{The test uses 50 additional complete held-out recordings, disjoint from monitor fitting, calibration, and threshold selection.}  \begin{table}[H] \centering\small \setlength{\tabcolsep}{4pt} \caption{\rev{Held-out S5 flood alarms and clean false alarms.}} \label{tab:two-tier-alarms} \rev{ \resizebox{0.90\linewidth}{!}{ \begin{tabular}{lrrrr} \toprule Alarm & \shortstack{Flood warning\\coverage} & \shortstack{New\\warnings} & \shortstack{Clean alarm\\frames} & \shortstack{Clean alarm\\starts/min} \\ \midrule Input, $W=1$ & 100.0\% & 1,081 & 3.22\% & 17.03 \\ Membrane, $W=64$ & 94.9\% & 277 & 1.17\% & 0.16 \\ Combined & 100.0\% & 330 & 3.31\% & 14.24 \\ \bottomrule \end{tabular} }} \end{table}  \rev{Coverage includes warnings already active at flood onset.
+New warnings have median and 90th-percentile observation delays
+of 50\,ms, excluding compute and communication.
+The fast path improves coverage but increases false alarms;
+held-out rates can exceed the 1\% calibration target.}  \subsection{Residual projection sensitivity}
+
+
+
+For B1, we scale the pooled descriptor using clean-fit statistics, subtract its clean-fit mean, and take the Euclidean norm outside the first $k$ clean principal components. Larger $k$ removes more clean subspace directions. The candidate sweep kept B2, B3, clean fitting, and calibration fixed. Its objective was mean $W=64$ AUROC over the six families and five severities (30 cells) on the sequence-disjoint sensitivity split.
+
+\begin{table}[H]
+\centering\small
+\caption{MDD width sensitivity.}
+\label{tab:mdd-residual-sensitivity}
+\begin{tabular}{lrrrr}
+\toprule
+Removed PCA components & 16 & 32 & 64 & 128\\
+\midrule
+Mean $W=64$ AUROC & .7916 & .7958 & .7964 & .7949\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The four widths differ by less than .005 mean AUROC. Width 64 ranks first among these settings, but exceeds width 32 by only .0005; the experiment does not identify a sharply optimal dimension. In the same candidate sweep, a direct clean-scaled descriptor norm scores .7510, and omitting B1 scores .7788, with the other branches fixed.
+
+\subsection{Window-length sensitivity}
+The selected model's S5 macro AUROC increases with the observation window (Table~\ref{tab:mdd-residual-window}). This is an accuracy--observation-time trade-off: $W=64$ spans approximately 3.2 seconds at 50 ms per frame.
+
+
+\begin{table}[H]
+\centering\small
+\caption{MDD S5 AUROC by window.}
+\label{tab:mdd-residual-window}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lrrrrrrrr}
+\toprule
+Corruption & 1 & 8 & 16 & 32 & 64 & 128 & 256 & Full\\
+\midrule
+Hot pixels & 1.000 & 1.000 & 1.000 & 1.000 & 1.000 & 1.000 & 1.000 & 1.000\\
+Temporal jitter & .863 & .866 & .870 & .875 & .886 & .899 & .925 & .964\\
+Rate shift & .931 & .935 & .941 & .947 & .955 & .963 & .973 & .984\\
+Spatial dropout & .963 & .965 & .974 & .980 & .987 & .988 & .993 & .989\\
+Event flood & .551 & .614 & .677 & .778 & .892 & .981 & .999 & 1.000\\
+Polarity flip & .545 & .560 & .563 & .565 & .568 & .571 & .577 & .593\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Fusion-coefficient sensitivity}
+
+The current detector uses plain maximum fusion. To test whether a less OR-like combiner is preferable, we evaluated
+\[
+ s_{\alpha}=\max_i s_i-\alpha\,\operatorname{median}_{j\ne i^*}s_j,
+ \qquad i^*=\arg\max_i s_i,
+\]
+after branch standardization. The following table uses S5 final-set windows, $W=64$, and is not used to select the headline MDD numbers.
+
+\begin{table}[H]
+\centering
+\caption{Fusion-coefficient sweep at S5 and $W=64$.}
+\label{tab:mdd-alpha-sensitivity}
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{lrrrrrrrr}
+\toprule
+Corruption & $\alpha=0$ & .25 & .50 & .75 & 1.00 & 1.25 & 1.50 & 2.00\\
+\midrule
+\texttt{hot\_pixel} & 1.000 & 1.000 & 1.000 & 1.000 & 1.000 & 1.000 & 1.000 & 1.000\\
+\texttt{temporal\_jitter} & .886 & .882 & .876 & .865 & .846 & .810 & .742 & .501\\
+\texttt{event\_rate\_shift} & .955 & .957 & .956 & .953 & .948 & .941 & .926 & .851\\
+\texttt{spatial\_dropout} & .987 & .982 & .966 & .953 & .943 & .933 & .922 & .897\\
+\texttt{event\_flood} & .892 & .892 & .893 & .893 & .893 & .893 & .893 & .893\\
+\texttt{polarity\_flip} & .568 & .564 & .560 & .556 & .551 & .544 & .529 & .496\\
+\textbf{Mean} & .881 & .880 & .875 & .870 & .863 & .854 & .835 & .773\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Subtracting the median evidence helps rate shift slightly near $\alpha=.25$, but progressively suppresses temporal jitter and spatial dropout. The plain maximum remains the strongest macro choice at S5 for MDD. We also tested alternative joins of the calibrated branch scores: arithmetic mean, top-two mean, noisy-OR,
+percentile-of-maximum, percentile-of-mean, chi-square combination, and individual-branch baselines. The compact summary below reports S5, $W=64$ values over the six families; maximum fusion is the strongest overall option.
+
+\begin{figure}[H]
+    \centering
+    \begin{minipage}[c]{.38\linewidth}
+      \centering
+      \includegraphics[width=\linewidth]{figures/mdd_combiner_sensitivity.png}
+      %\caption*{\small (a) Mean AUROC by combiner.}
+    \end{minipage}\hfill
+    \begin{minipage}[c]{.6\linewidth}
+      \centering
+      \includegraphics[width=\linewidth]{figures/combiner_L5_W64.png}
+      %\caption*{\small (b) AUROC by corruption family.}
+    \end{minipage}
+    \caption{MDD combiner results at S5 and $W=64$.}
+    \label{fig:mdd-combiner-sensitivity}
+  \end{figure}
+
+In the median-subtracted rule, selecting its $\alpha$ from corrupted final labels would make the selection corruption-informed. We therefore treat the $\alpha$ sweep and the alternative joins as diagnostic ablations. A deployed corruption-blind choice must be fixed a priori or selected using a separate development split, then evaluated once on held-out corrupted recordings.
+
+\subsection{Softmax-style smoothing check}
+
+As a separate numerical check, we replaced the maximum by a temperature-controlled soft maximum. At S5 and $W=64$, the mean AUROC was .881, .881, .879, .874, .865, .855, and .846 for temperatures $\tau=0.1,0.25,0.5,1,2,4,8$ (rounded). The small differences near $\tau=0$ do not justify an additional temperature parameter.
+
+

@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vmem-phi"
+version = "0.1.0"
+description = "Paper implementation of membrane-statistic MDD and Gen1-C"
+requires-python = ">=3.10"
+dependencies = ["numpy", "torch", "scipy", "scikit-learn", "pandas", "joblib", "tables", "tqdm", "spikingjelly"]
+
+[project.scripts]
+vmem-score = "conference_code.score_phi:main"
+vmem-baselines = "baseline_benchmark.run:main"
+
+[tool.setuptools]
+package-dir = {"" = "code"}
+py-modules = ["project_paths"]
+
+[tool.setuptools.packages.find]
+where = ["code"]
+include = ["conference_code*", "analysis*", "vmem_benchmark*", "event_corruption*", "baseline_benchmark*", "experiments*"]
+exclude = ["baseline_benchmark.upstream*", "baseline_benchmark.runs*", "experiments.tests*"]
+
+[tool.setuptools.package-data]
+conference_code = ["models/*.pkl", "efficient_mdd/*.c", "efficient_mdd/*.h"]
+baseline_benchmark = ["sources.json", "upstream/**/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["code/tests"]
+pythonpath = ["code"]
+addopts = "-p no:cacheprovider"

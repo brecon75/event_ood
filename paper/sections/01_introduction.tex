@@ -1,0 +1,15 @@
+\section{Introduction}
+\label{sec: intro}
+Event cameras record per-pixel brightness changes as they happen, with microsecond resolution and high dynamic range. Paired with spiking neural networks (SNNs), which also run at low power, they make an efficient sensing-and-processing pipeline for safety-critical uses (self-driving cars, robotics), where one question matters most: if the camera’s input drifts away from what the network was trained on, can the system tell? Out-of-distribution (OOD) detection is the usual answer for ANNs, but nearly every existing method needs something a low-power spiking network detector does not cheaply produce such as class scores, input gradients or a backward pass, or a separate, non-spiking feature network, none of which a spiking network, which is our main motivation to monitor for this paper, produces on its own. 
+
+We start from an internal state already computed by the spiking front end. Reading this value does not require an additional forward pass through the task
+network; the resulting descriptors are computed as a separate post-processing stage. A spiking neuron keeps a sub-threshold membrane potential Vmem(t), an internal value the network already updates at every time step to decide whether to fire. The resulting descriptors are computed as a separate post-processing stage. We call this vector $\varphi$ and ask how effective it is for detecting these event-camera corruptions, each designed to isolate a distinct functional axis of sensor degradation.
+
+\paragraph{Contributions.}
+\begin{itemize}[leftmargin=*,itemsep=2pt,topsep=2pt]
+\item \textbf{A membrane OOD signal and the Gen1-C benchmark.} We introduce $\varphi$, a summary of the spiking neuron membrane state that can be used as an OOD signal, and release \textbf{Gen1-C}: a reproducible (seeded, model-agnostic) event-camera corruption benchmark with six  corruptions developed upon the Prophesee Gen1 automotive detection dataset \citep{detournemire2020gen1}, motivated by sensor-degradation mechanisms. We provide Gen1-C to facilitate rigorous, standardized evaluation in future research on event-based robustness.
+\item \textbf{The Multi-Descriptor Deviation (MDD).}
+MDD uses $\varphi$ to score model inputs along several complementary directions in feature space and combines the resulting scores with an OR rule. It is fit using only clean in-distribution data, without access to corruption samples.
+    .
+\end{itemize}
+

@@ -1,0 +1,127 @@
+\section{Gen1-C corruption design, reproducibility, and diversity}
+\label{app:corruptions}
+
+\paragraph{Purpose and construction.}
+Gen1-C is intended to probe distinct acquisition axes rather than to reproduce a single camera model.  We apply one corruption family to an entire sequence, preserving the sequence identity and clean/corrupted pairing.  The six families are: fixed hot pixels (persistent additive offsets), event floods (localized space--time bursts), temporal jitter (independent shifts of the ON and OFF time-bin blocks), event-rate shift (global under- or over-scaling), polarity flip (ON/OFF exchange on a subset of frames), and spatial dropout (persistent rectangular zero regions).  We adopt the corruption-benchmark convention of evaluating predefined families across increasing severity levels~\citep{hendrycks2019imagenetc}. Event-camera literature documents contrast-threshold mismatch~\citep{wang2019threshold}, bandwidth and noise effects~\citep{hu2021v2e}, and background activity~\citep{guo2023badenoising}; \citet{gallego2022survey} review event-camera operating characteristics.
+
+\begin{table}[H]
+\centering\small
+\caption{Gen1-C parameter schedules.}
+\label{tab:gen1c-schedule}
+\resizebox{0.95\linewidth}{!}{%
+\begin{tabular}{lccccc}
+\toprule
+Family & S1 & S2 & S3 & S4 & S5\\
+\midrule
+Hot pixels $(n,\delta)$ & $(10,20)$ & $(30,40)$ & $(80,80)$ & $(150,140)$ & $(300,200)$\\
+Event flood $(b,f,\delta)$ & $(2,.05,60)$ & $(4,.08,100)$ & $(8,.12,150)$ & $(15,.18,200)$ & $(25,.25,255)$\\
+Temporal jitter $s_{\max}$ & 1 & 2 & 3 & 5 & 8\\
+Rate shift $(u,o)$ & $(.80,1.20)$ & $(.65,1.40)$ & $(.50,1.65)$ & $(.35,2.00)$ & $(.20,2.50)$\\
+Polarity flip $p$ & .05 & .10 & .20 & .35 & .50\\
+Spatial dropout $(k,f_h,f_w)$ & $(1,.05,.05)$ & $(1,.10,.10)$ & $(2,.10,.10)$ & $(2,.15,.15)$ & $(3,.20,.20)$\\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+Here $b$ is the number of burst centres, $f$ the affected image-area fraction, and each event-flood burst spans its centre frame and two neighbours on either side.  The rate-shift generator samples under- versus over-rate direction with the sequence-level generator; both directions are retained in the analysis.  All transformations operate on the $(20,H,W)$ event-count tensor (ten ON and ten OFF bins), clip to the valid count range, and leave the clean tensor untouched.
+
+\subsection{\texorpdfstring{\rev{Comparison with v2e}}{Comparison with v2e}}
+\label{app:v2e-comparison}
+
+\rev{We compare activity changes using unmodified v2e on bright/dim sequences. Activity change is $100(N/N_0-1)\%$, where $N$ sums counts over
+pixels, polarities, and bins, and $N_0$ is the ideal-v2e reference.
+Percentages are calculated per sequence and then averaged.}
+
+\begin{table}[H]
+\centering\small
+\setlength{\tabcolsep}{4pt}
+\caption{\rev{ comparisons between Gen1-C
+and v2e.}}
+\label{tab:gen1c-v2e-activity}
+\rev{%
+\resizebox{0.95\linewidth}{!}{%
+\begin{tabular}{lrrrl}
+\toprule
+Gen1-C corruption & S1 & S3 & S5 & v2e reference range \\
+\midrule
+Hot pixels & $+1.35\%$ & $+43.12\%$ & $+403.29\%$
+& \shortstack[l]{Threshold mismatch\\$+1.95\%$ to $+51.28\%$} \\
+Temporal shift & $-10.23\%$ & $-25.24\%$ & $-60.07\%$
+& \shortstack[l]{Bandwidth limiting\\$-0.87\%$ to $-75.60\%$} \\
+Spatial dropout & $-0.25\%$ & $-1.96\%$ & $-11.83\%$
+& \shortstack[l]{Activity loss under bandwidth limiting\\$-0.87\%$ to $-75.60\%$} \\
+Rate shift, under-rate & $0.00\%$ & $-95.66\%$ & $-100.00\%$
+& \shortstack[l]{Nominal threshold increase\\$0.00\%$ to $-71.10\%$} \\
+Rate shift, over-rate & $0.00\%$ & $+95.66\%$ & $+104.34\%$
+& \shortstack[l]{Nominal threshold decrease\\$0.00\%$ to $+360.75\%$} \\
+\bottomrule
+\end{tabular}%
+}%
+}
+\end{table}
+
+\rev{The v2e sweeps vary threshold-mismatch standard deviation
+from .01 to .08, bandwidth from 300 to 10\,Hz, and the common
+ON/OFF threshold from .05 to .5 around a .2 reference.
+These are loose comparisons between related corruptions.
+Their overlapping activity changes support the plausibility of
+several severity settings, while hot-pixel S5 is stronger than
+the tested mismatch sweep. Event flood and polarity flip are
+omitted because the described v2e model has no matching localized-burst
+or whole-frame ON/OFF-swap operators.}
+
+
+% Input-level corruption diversity and descriptor response.
+\paragraph{Do the corruptions produce distinct input changes?}
+We compare the transformations before feature extraction, then examine their effects in the descriptor separately.
+On six spread-across-pool, standard-length final-pool recordings, we apply each S5 corruption with three independent seeds. We subtract the clean event-count histogram, sum the signed residual into a common time--space--polarity grid,
+and compute absolute cosines for matched recordings and seeds. The diagonal in Fig.~\ref{fig:corruption-input-full} compares different seeds of the same family, providing a reference for the off-diagonal cross-family values.
+
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.99\linewidth]{figures/input_full_L5_dev6_geometry.png}
+  \caption{S5 input residual alignment across corruptions.}
+  \label{fig:corruption-input-full}
+\end{figure}
+
+On these six recordings, cross-family input overlap is generally low: the median pairwise mean absolute cosine is $0.16$, and 14 of 15 family pairs are at or below $0.32$. Temporal jitter and rate shift are the clear exception ($0.64$). This pattern is consistent with the operators: hot pixels add counts at fixed locations across time, whereas event flood adds transient patches; temporal jitter moves counts between time bins, polarity flip exchanges ON and OFF channels, rate shift scales counts globally, and spatial dropout removes counts in fixed regions. The suite therefore covers mostly non-overlapping ways of perturbing an event histogram.
+
+\paragraph{What does the descriptor retain?}
+For recording $i$ and corruption $c$, let $\delta_{c,i}=(\bar\varphi_{c,i}-\bar\varphi_{0,i})/\sigma_{0,\mathrm{fit}}$, where $\sigma_{0,\mathrm{fit}}$ is the featurewise standard deviation of
+clean fitting-pool recording means. We report two different properties of these shifts: their pairwise direction (the mean absolute cosine over matched recordings) and their size (the median $\|\delta_{c,i}\|_2$).
+
+Undefined zero-residual directions are excluded from the descriptor matrix; its diagonal is set to one for display.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=.62\linewidth]{figures/geometry_L5_phi_spatial.png}
+  \caption{S5 spatial descriptor residual direction alignment.}
+  \label{fig:corruption-descriptor-direction}
+\end{figure}
+
+The descriptor dimensions differ, so the norm columns describe within-representation scale.
+
+\begin{table}[H]
+\centering\small
+\caption{Median S5 descriptor residual norms.}
+\label{tab:corruption-descriptor-magnitude}
+\begin{tabular}{lrr}
+\toprule
+Corruption & $\varphi$ & $\varphi_{\rm spatial}$\\
+\midrule
+Hot pixels & 542.4 & $1.53\times10^{5}$\\
+Event flood & 578.2 & $4.01\times10^{5}$\\
+Temporal jitter & 39.3 & 36.0\\
+Polarity flip & 8.1 & 6.3\\
+Rate shift & 100.4 & 89.3\\
+Spatial dropout & 17.2 & 25.6\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Let us compare the input and descriptor signals. Interestingly, Feature extraction reverses some overlap patterns. Temporal jitter and rate shift, the strongest input match, become less aligned ($0.67\to0.33$), while the weaker hot-pixel/flood and jitter/dropout matches become stronger ($0.24\to0.43$ and $0.19\to0.44$). Thus, distinct input mechanisms can leave similar signatures for a detector using $\varphi_{\rm spatial}$, whereas strongly aligned input changes need not remain strongly aligned after encoding.
+
+
+
+

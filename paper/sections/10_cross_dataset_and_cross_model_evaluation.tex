@@ -1,0 +1,58 @@
+\section{Cross-dataset and cross-model evaluation}
+\label{app:generalization}
+
+The Gen1 result uses the 240$\times$304 Prophesee sensor, ten 5-ms bins, and the previously described hybrid PLIF-front-end/ANN detection model.  We use Gen4 and SpikeYOLO because they change different sources of variation: Gen4
+changes the sensor and dataset, while SpikeYOLO changes the host network. Each transfer run refits and recalibrates MDD on its own clean data; no Gen1 references or thresholds are reused.
+
+\paragraph{Transfer to Prophesee Gen4}
+
+Gen4 uses the Prophesee 1-Mpixel, 1280$\times$720 sensor~\citep{perot2020megapixel} and a similar model to the one we tested on Gen1.  Its input is the same stacked-histogram family but with $T=10$ bins over 50 ms, Gen4's three retained classes (pedestrian, two-wheeler, car), and the Gen4 preprocessing downsample-by-two path.  The
+loaded detector uses the V1-attention backbone at $(384,640)$, a depth-.33 PAFPN with stages 2/3/4, and a three-class detection head; its evaluation configuration uses five-frame sequences.  This differs from Gen1 in sensor
+resolution, class set, scene distribution, checkpoint, and detector input geometry.
+
+\paragraph{Cross-model evaluation with SpikeYOLO}
+
+The second host is the downloaded SpikeYOLO detector~\citep{luo2024spikeyolo}, with a P3--P5 detection pyramid and a two-step temporal simulation in our evaluation configuration.  Its convolutional blocks use \texttt{MultiStepLIFNode} neurons throughout the spiking backbone and detection pathway.  This differs from the SNN--ANN detector used in the main Gen1 experiments: the latter exposes four PLIF layers
+($64/128/256/256$ channels) from a spiking front end and then passes their features to a conventional ANN YOLOX/PAFPN detection head.  SpikeYOLO instead keeps the feature extraction and detection pathway spiking and uses a shorter temporal simulation.
+
+\begin{table}[H]
+  \caption{Host-specific MDD AUROC at $W=64$ by severity.}
+  \label{tab:mdd-transfer-auroc}
+  \begin{minipage}[t]{0.49\linewidth}
+  \centering\small
+  {\footnotesize\textbf{(a) Gen4}}\\[2pt]
+  \resizebox{\linewidth}{1.3 cm}{%
+  \begin{tabular}{lccccc}
+  \toprule
+  Corruption & 1 & 2 & 3 & 4 & 5\\
+  \midrule
+  \texttt{hot\_pixel} & .994 & 1.000 & 1.000 & 1.000 & 1.000\\
+  \texttt{temporal\_jitter} & .568 & .593 & .607 & .631 & .650\\
+  \texttt{event\_rate\_shift} & .498 & .510 & .685 & .757 & .840\\
+  \texttt{spatial\_dropout} & .501 & .510 & .519 & .650 & .789\\
+  \texttt{event\_flood} & .572 & .625 & .662 & .770 & .874\\
+  \texttt{polarity\_flip} & .500 & .501 & .501 & .502 & .503\\
+  \bottomrule
+  \end{tabular}}
+  \end{minipage}\hfill\begin{minipage}[t]{0.49\linewidth}
+  \centering\small
+  {\footnotesize\textbf{(b) SpikeYOLO}}\\[2pt]
+  \resizebox{\linewidth}{1.3 cm}{%
+  \begin{tabular}{lccccc}
+  \toprule
+  Corruption & 1 & 2 & 3 & 4 & 5\\
+  \midrule
+  \texttt{hot\_pixel} & .540 & .450 & .600 & .710 & .830\\
+  \texttt{temporal\_jitter} & .750 & .960 & .670 & .790 & .940\\
+  \texttt{event\_rate\_shift} & .630 & .780 & .830 & .830 & .830\\
+  \texttt{spatial\_dropout} & .570 & .560 & .570 & .450 & .770\\
+  \texttt{event\_flood} & .540 & .570 & .560 & .560 & .670\\
+  \texttt{polarity\_flip} & .775 & .815 & .830 & .840 & .930\\
+  \bottomrule
+  \end{tabular}}
+  \end{minipage}
+  \end{table}
+
+
+The results show that MDD transfers across both a sensor/dataset shift and a host-model change without reusing Gen1 references. However, the corruption ranking changes substantially between Gen4 and SpikeYOLO. This is expected: MDD scores deviations in the host’s internal activity, so sensitivity depends on the full deployed pipeline; sensor resolution and event statistics, histogram construction and resizing, temporal binning, preprocessing, network architecture, neuron dynamics, and the monitored layers; not solely on the input-space corruption magnitude. For example, polarity flip is near chance on Gen4 but rises to .930 on SpikeYOLO at S5, whereas spatial dropout is stronger on Gen4 compared to SpikeYOLO. Thus, MDD should be fitted, calibrated, and evaluated for each concrete sensor--preprocessing--model stack; the transferable element is the clean-only fitting procedure, not a universal ordering of corruption difficulty.
+

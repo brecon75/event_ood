@@ -1,0 +1,7 @@
+* text=auto eol=lf
+code/conference_code/analysis/mdd.py -text
+code/conference_code/efficient_mdd/*.c -text
+code/conference_code/efficient_mdd/*.h -text
+*.pkl -text
+*.pdf -text
+*.zip -text

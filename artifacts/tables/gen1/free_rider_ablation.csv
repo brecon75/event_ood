@@ -1,0 +1,19 @@
+condition,corruption,severity,auroc
+Trained SNN,hot_pixel,5,1.0
+Random SNN,hot_pixel,5,1.0
+Raw Input Stats,hot_pixel,5,0.9998823806163255
+Trained SNN,event_flood,5,0.5520554364282311
+Random SNN,event_flood,5,0.5514540845025685
+Raw Input Stats,event_flood,5,0.5512354019569807
+Trained SNN,temporal_jitter,5,0.940217250555185
+Random SNN,temporal_jitter,5,0.8094845316676148
+Raw Input Stats,temporal_jitter,5,0.9817285214997221
+Trained SNN,polarity_flip,5,0.6336723111658287
+Random SNN,polarity_flip,5,0.6687261852566994
+Raw Input Stats,polarity_flip,5,0.5084539468095873
+Trained SNN,event_rate_shift,5,0.35738605805511275
+Random SNN,event_rate_shift,5,0.4511616152309438
+Raw Input Stats,event_rate_shift,5,0.7918913256382422
+Trained SNN,spatial_dropout,5,0.39512957631677403
+Random SNN,spatial_dropout,5,0.42008104759941084
+Raw Input Stats,spatial_dropout,5,0.4488240717821884

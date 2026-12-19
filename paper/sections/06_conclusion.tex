@@ -1,0 +1,18 @@
+\section{Conclusion}
+MDD turns intermediate membrane activity into a practical sensor-health signal: it combines signals and then produces one calibrated score. We also introduced a controlled six-family corruption suite allowing sensor changes to be evaluated independently of the primary detection task. Across this suite, the results show strong separation for several faults, while also exposing cases where the representation contains little useful evidence. This work also provides a foundation for future research on robust event-camera monitoring. We created Gen1-C to facilitate rigorous, standardized evaluation in future research on event-based robustness.
+
+
+% \newpage
+\subsection*{AI use statement}
+
+We used generative AI tools to assist with drafting and editing prose, organizing LaTeX, preparing figures and tables, and debugging implementation scripts. Generative AI was not used to generate experimental measurements, labels, datasets, or scientific conclusions. All AI-assisted text and code were reviewed by the authors; code changes were executed and checked against the corresponding experiments, and reported numerical results were produced by the project's evaluation scripts. We take responsibility for the final content of this work, including all text, claims, code, figures, and artifacts produced with the aid of generative AI.
+
+\subsection*{Ethics statement}
+
+This work uses publicly available event-camera datasets and does not collect new data from human participants or interact with individuals. The experiments study sensor-corruption detection for event-based perception and are intended to improve reliability monitoring. We do not release personal information or individual-level attributes. Dataset use, preprocessing, and model evaluation follow the documentation and terms of the original datasets. Limitations of the detector, including weak polarity-flip and low-severity detection, are reported explicitly to avoid overstating reliability. Time latency for reliable detection has also been mentioned. The variance in results for different detection pipelines has also been highlighted.
+
+\subsection*{Reproducibility statement}
+ MDD and corruption code are included as anonymous supplementary material.
+The paper specifies the Gen1-C corruption mechanisms and severity schedules, sequence-disjoint data splits, membrane descriptors, MDD branches, calibration procedure, temporal windowing, and evaluation metrics. Appendix~\ref{app:corruptions} documents corruption parameters, seeds, and geometry checks; Appendix~\ref{app:updated-interface} defines the descriptor and detector interface; Appendix~\ref{app:mdd-sensitivity} reports implementation and hyperparameter sensitivity; Appendix~\ref{app:generalization} describes the cross-dataset and cross-model protocol; and Appendix~\ref{app:efficient-mdd-app} documents the resource-constrained variant. Source code, configuration files, and evaluation scripts will be provided as anonymous supplementary material.
+
+

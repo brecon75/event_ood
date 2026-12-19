@@ -1,0 +1,170 @@
+\section{Method}
+\label{Method}
+
+\subsection{Corruption Suite}
+\input{figures/corruptions_tex}
+\textbf{Input Representation} - The main dataset used for experimentation in the paper is the GEN1 Automotive Detection Dataset~\citep{detournemire2020gen1}. We represent each sequence from the dataset by a stack of event-histograms of shape (T, 2, H, W), H x W = 240 x 304. Here, (T = 10) is the number of temporal bins of 5 ms each, and the 2nd dimension records the ON and OFF counts for H x W. Since one frame contains 10 of these bins, it contains information of a 50 ms timeframe.
+
+Each corruption operates on event-histograms and returns a corrupted copy, with a dial of how severe you want the corruption (5 different severities are tested in this paper). We chose transformations whose primary interventions lie along different aspects of the signal. The goal was to minimize overlap between corruption mechanisms. Exact parameter schedules, random seeds, sequence-level application, and corruption geometry checks are given in Appendix~\ref{app:corruptions}.
+
+\begin{itemize} [leftmargin=*,itemsep=2pt,topsep=2pt]
+    \item \textbf{Hot Pixels:} We perturb a fixed set $P$ of $n_{\mathrm{hot}}$ pixel locations, chosen randomly per sequence, by adding a constant $\delta$ count to those locations. In real sensors, similar defects arise due to defective circuitry, leakage current, etc.
+
+    \item \textbf{Event Flood:} This corruption injects a burst of extra counts into a small number of localized space-time regions. For $b$ sampled centres, a patch covering a fraction $f$ of the image receives $\delta$ additional counts for a central frame and the two frames immediately before and after it, clipped to the valid range. In practice, this resembles electromagnetic interference, flickering illumination, or a sensor region overwhelmed by saturation.
+
+    \item \textbf{Temporal Jitter:} The On and OFF bin blocks are shifted independently by random integer offsets $s_{\mathrm{ON}}, s_{\mathrm{OFF}} \in [-s_{\max},s_{\max}]$, with bins shifted outside the valid range zeroed out. This disrupts temporal ordering and causes some boundary counts to be lost. It models timestamp noise, clock drift, or readout timing jitter in sensor circuitry.
+
+    \item \textbf{Event-rate Shift:} A single sequence-level scale factor $a$ is applied to the global magnitude of activity, with $a=u<1$ for an under-rate condition and $a>1$ for an over-rate condition. The whole sequence's event density shifts uniformly. This corresponds to systematic changes in event rate caused by sensor bias, scene texture, etc.
+
+    \item \textbf{Polarity Flip:} This corruption targets the sign of events while leaving their count, location, and timing untouched. For a randomly selected fraction $p$ of frames, the On and OFF blocks are swapped.
+
+    \item \textbf{Spatial Dropout:} Rather than adding or shifting activity, this corruption removes it entirely from a region. $K$ rectangular regions are sampled, and all bins and polarities within them are zeroed out across the whole sequence. This models dead-pixel clusters, physical sensor damage, or field-of-view blockage.
+\end{itemize}
+
+\subsection{Membrane-Potential Descriptors}
+
+The corruption suite perturbs the magnitude, temporal structure, polarity, and spatial support of event activity. We construct two complementary descriptors from membrane potentials from the SNN model: a pooled descriptor, $\varphi$, and a spatial descriptor, $\varphi_{\mathrm{spatial}}$, to detect these corruptions.
+Appendix~\ref{app:theory} gives more details.
+
+\subsubsection{Pooled Membrane Statistics: \texorpdfstring{$\varphi$}{phi}}
+
+For each monitored channel, we summarize the membrane responses across each frame (10 bins) using their mean, variance, and excess kurtosis. These statistics are chosen to capture response magnitude, variation across bins, and sensitivity to extreme responses. We then apply global average pooling (GAP) to each moment map, obtaining three scalar features per channel:
+\[
+\varphi_c =
+\left[
+\operatorname{GAP}(\mu_c),
+\operatorname{GAP}(\nu_c),
+\operatorname{GAP}(\kappa_c)
+\right],
+\qquad
+\operatorname{GAP}(f) =
+\frac{1}{HW}\sum_z f(z)
+\]
+
+GAP produces a compact descriptor but discards the spatial arrangement of the moment maps, motivating a complementary spatial descriptor.
+
+\subsubsection{Spatial Organization and Persistence: \texorpdfstring{$\varphi_{\mathrm{spatial}}$}{phi\_spatial}}
+
+We construct $\varphi_{\mathrm{spatial}}$ from the same statistics, mean and variance, but do not collapse them using GAP. From these, we compute three groups of measurements:
+
+\begin{itemize} [leftmargin=*,itemsep=2pt,topsep=2pt]
+    \item \textbf{Spatial dispersion:} For each channel, we measure the spatial variance of its membrane mean map and the participation ratio of its bin-wise variance map. Spatial variance measures how unevenly the mean response is distributed across the map. Participation ratio measures whether the response variation is broadly spread out or concentrated in a small region:
+    \[
+    P_c =
+    \frac{\left(\sum_z v_c(z)\right)^2}
+    {D\sum_z v_c(z)^2}
+    \]
+
+    \item \textbf{Local Flatness:} This measures anomalies that a whole-map statistic would average away. We compute variation within local windows, relative to each channel's overall spatial variation:
+    \[
+    r_c(\mathcal{A};m)
+    =
+    \frac{\text{local std. dev. within } \mathcal{A}}
+    {\text{channel's overall spatial std. dev.}}
+    \]
+    
+    We summarize this at multiple window scales, keeping the most extreme value at each scale. We repeat this using smaller $3\times3$ windows, and from the resulting map extract several low quantiles and the fraction of the map falling below a few fixed thresholds.
+
+    \item \textbf{Persistence:} A flat region might arise naturally within a single frame. To distinguish this from a defect, we track how consistently each location remains flat \rev{within a recording, resetting persistence at recording boundaries}. We summarize the resulting persistence map using upper quantiles and threshold exceedance fractions.
+\end{itemize}
+
+\subsection{Multi-Descriptor Deviation (MDD)}
+
+\begin{figure}[H]
+  \centering
+  \resizebox{0.95\linewidth}{!}{%
+  \begin{tikzpicture}[font=\small,>=Latex,
+    box/.style={draw,rounded corners,align=center,fill=blue!4,inner sep=5pt},
+    br/.style={draw,rounded corners,align=center,fill=green!5,inner sep=5pt}]
+    \node[box] (vmem) at (0,0.8) {SNN Vmem};
+    \node[box] (desc) at (2.5,0.8) {MDD descriptors};
+    \node[br] (b1) at (5.0,2.0) {B1\\Residual};
+    \node[br] (b2) at (5.0,0.8) {B2\\L4};
+    \node[br] (b3) at (5.0,-0.4) {B3\\spatial};
+    \node[box] (fuse) at (7.7,0.8) {calibration\\max fusion};
+    \node[box] (window) at (10.0,0.8) {window $W$};
+    \node[box] (out) at (12.0,0.8) {OOD score};
+    
+    \draw[->] (vmem)--(desc);
+    \draw[->] (desc)--(b1);
+    \draw[->] (desc)--(b2);
+    \draw[->] (desc)--(b3);
+    
+    \foreach \b in {b1,b2,b3}{\draw[->] (\b)--(fuse);}
+    
+    \draw[->] (fuse)--(window);
+    \draw[->] (window)--(out);
+  \end{tikzpicture}}
+  \caption{The Multi-Descriptor Deviation Detector.}
+  %\vspace{-5mm}
+  \label{fig:mdd-flow-current}
+\end{figure}
+
+Corruptions can alter magnitude, channel relationships, spatial organization, and other properties of the inputs. Hence, we created a detector which contains 3 complementary branches which together form MDD. MDD is corruption free, or more simply, it has not seen any corrupted data or information during training/calibration. This is because in application we may find more types of corruption we have not covered in our suite.
+
+The complete clean-only fitting, calibration, normalization, and fusion procedure is specified in Appendix~\ref{app:updated-interface}.
+
+\subsubsection{PCA Residual (B1: Residual)}
+
+We first standardize the descriptor $\varphi$ using the clean-fit feature means and scales. PCA is then fitted on these clean descriptors, and the first $k$ principal directions are retained. Instead of measuring distance within this dominant clean-data subspace,
+we measure the energy discarded by PCA:
+\[
+a_1 =
+\left[
+\|\tilde{\varphi}-\mu_{\mathrm{PCA}}\|_2^2
+-
+\|z\|_2^2
+\right]^{1/2}.
+\]
+
+This branch is intended to detect descriptor changes in low-variance directions that PCA treats as unimportant. In other words, it responds when the membrane-potential descriptor contains structure that lies outside the normal clean-data subspace, complementing the deep-layer
+and spatial branches.
+
+\subsubsection{Deep-Layer Deviation (B2: L4)}
+
+Pooling information across layers can dilute deviations that are concentrated in a single layer. We therefore model the deepest-layer descriptor $h$ separately using a Ledoit–Wolf covariance estimate~\citep{ledoit2004well}, yielding the Mahalanobis distance $d_{L4}^2$. We use its absolute deviation from the clean calibration median, normalized by the calibration MAD, so that both unusually high and unusually low distances are anomalous:
+\[
+a_2=
+\frac{\left|d_{L4}^2-\operatorname{median}_{\mathrm{cal}}(d_{L4}^2)\right|}
+{\operatorname{MAD}_{\mathrm{cal}}(d_{L4}^2)+\epsilon},
+\qquad
+d_{L4}^2=(h-\mu_{L4})^\top\Sigma_{L4}^{-1}(h-\mu_{L4}).
+\]
+\subsubsection{Spatial Dispersion and Organization (B3: Spatial)}
+
+For \(\varphi_{\mathrm{spatial}}\), we clean-fit-standardize the spatial
+  dispersion features, compute their Ledoit--Wolf Mahalanobis distance, and use
+  its two-sided deviation from the clean-calibration distribution as
+  \(q_{\mathrm{disp}}\). To retain local organization, MDD combines four
+  layerwise persistence-fraction components with one signed flatness component:
+  \[
+  c_{\mathrm{flat}}
+  =
+  \max_{\ell,j}
+  s_j\frac{f_{\ell j}-\mu_{\ell j,\mathrm{fit}}}
+  {\sigma_{\ell j,\mathrm{fit}}+\epsilon},
+  \qquad
+  q_{\mathrm{org}}=\max_jF_j^{\mathrm{mid}}(c_j),
+  \]
+  where \(g_{\ell1},g_{\ell2}\) are nested persistence fractions,
+  \(s_j=-1\) for \(j\leq10\) and \(s_j=+1\) otherwise, and
+  \(F_j^{\mathrm{mid}}\) is the clean-fit mid-rank percentile of component
+  \(c_j\). The deployed spatial score is
+  \[
+  b_{\mathrm{spatial}}
+  =
+  \max\left\{
+  \frac{q_{\mathrm{disp}}-\mu_{\mathrm{disp,cal}}}
+  {\sigma_{\mathrm{disp,cal}}+\epsilon},
+  \frac{q_{\mathrm{org}}-\mu_{\mathrm{org,cal}}}
+  {\sigma_{\mathrm{org,cal}}+\epsilon}
+  \right\}.
+  \]
+  Thus, either atypical spatial dispersion or anomalous spatial organization
+  can activate this branch. Appendix~\ref{app:updated-interface} gives the
+  exact feature ordering and clean-reference percentile construction. \rev{The analytical appendix provides conditional motivation for these
+    statistics; Sections~\ref{sec:mdd-ablation-results}
+    and~\ref{sec:representation-ablation} evaluate their detection
+    performance empirically.}
+
+

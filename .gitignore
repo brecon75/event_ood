@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+build/
+dist/
+*.egg-info/
+*.ckpt
+artifacts/runs/
+artifacts/samples/
+HybridDetection/outputs/
+HybridDetection/validation_logs/
+.idea/
+.vscode/

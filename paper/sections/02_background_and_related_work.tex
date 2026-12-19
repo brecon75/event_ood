@@ -1,0 +1,11 @@
+\section{Background and Related Work}
+\label{rel}
+\textbf{OOD detection for ANNs}: Most Out-of-Distribution (OOD) detection methods rely on specific network outputs, feature representations, or auxiliary computations. MSP uses softmax probabilities~\citep{hendrycks2017msp}, while ODIN additionally requires temperature scaling and input perturbations~\citep{liang2018odin}. Other methods depend on internal features, such as Mahalanobis distance~\citep{lee2018mahalanobis}, ReAct~\citep{sun2021react}, and ViM~\citep{wang2022vim}, or require gradients through backpropagation, as in GradNorm~\citep{huang2021gradnorm}. KNN-based methods also require access to stored in-distribution feature representations~\citep{sun2022knn}. MDD reduces this memory burden using PCA and reference set reduction.
+
+\textbf{OOD detection for SNNs}: Existing OOD detection methods for SNNs have mainly focused on image classification. \citet{martinez2023snnood} detect OOD samples using atypical spike-count patterns from hidden layers. \citet{terres2024forwardforward} use sparse latent representations learned with Forward-Forward training and measure the distance to class-representative manifolds. \citet{avramovic2025residual} study OOD image detection with residual SNN architectures.
+
+\textbf{Event-camera robustness and corruption benchmarks}:
+Robustness benchmarks such as ImageNet-C established the use of controlled, severity-graded corruptions for evaluating model robustness~\citep{hendrycks2019imagenetc}. For event cameras, N-ImageNet introduced variants recorded under different camera trajectories and lighting conditions to evaluate robustness~\citep{kim2021nimagenet}. The v2e framework further models realistic event-camera effects such as threshold mismatch, limited bandwidth, and intensity-dependent noise~\citep{hu2021v2e}. For automotive event-based detection, we use the Prophesee Gen1 dataset, which contains 39 hours of driving data with bounding-box annotations for cars and pedestrians~\citep{detournemire2020gen1}.
+
+
+

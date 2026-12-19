@@ -1,0 +1,330 @@
+\section{Experimental Results}
+\label{results}
+
+\subsection{Motivation - A DETECTOR DEGRADES UNDER CORRUPTIONS}
+\label{sec:motivation}
+We feed the pretrained hybrid SNN--ANN detector~\citep{ahmed2025hybrid} (clean
+Gen1 test mAP $\approx0.36$, Fig~\ref{fig:corruption-task-degradation}) each Gen1-C corruption with no retraining, corrupting the event histogram before it is fed into the model. The resulting performance degradation varies substantially across corruption types and severity levels, indicating that the detector is differentially sensitive to sensor-level perturbations. \texttt{event\_flood} is the most destructive (mAP $0.341\to0.003$), with performance deteriorating sharply as severity increases. In contrast, \texttt{polarity\_flip} is nearly harmless (approximately $-4\%$ at S5), showing that not all event-level perturbations substantially affect downstream detection.
+
+\begin{figure}[H]
+\centering
+\begin{minipage}[t]{.49\linewidth}
+  \centering
+  \includegraphics[width=\linewidth]{figures/28_map_degredation.png}
+  %\caption*{\small (a) Task mAP by corruption severity.}
+\end{minipage}\hfill
+\begin{minipage}[t]{.49\linewidth}
+  \centering
+  \includegraphics[width=\linewidth]{figures/corruption_task_map_heatmap.png}
+  %\caption*{\small (b) Detection degradation by corruption severity.}
+\end{minipage}
+\caption{Task degradation across corruption families and severities.}
+\label{fig:corruption-task-degradation}
+\end{figure}
+
+\subsection{MDD Setup}
+\label{sec:MDDSetup}
+ MDD and corruption code are included as anonymous supplementary material.
+We use 302 Gen1 sequences ($\approx$343,099 frames), split by sequence into fitting (50\%), calibration (10\%), sensitivity (10\%), and held-out validation (30\%) sets. Each Gen1-C corruption is applied to a complete sequence at S1--S5. MDD is fit on clean fitting frames only; clean calibration frames provide score normalization and thresholds. We report hyperparameter and fusion sensitivity analyses on the separate sensitivity split in Appendix~\ref{app:mdd-sensitivity}, but do not use its corruption-labelled results to select the final detector, preserving the corruption-blind protocol.
+
+MDD monitors $T=10$ histogram bins from four PLIF layers with $64/128/256/256$ channels ($704$ total). Per-channel $[\mu,\sigma^2,\kappa]$ moments form the $2112$-D pooled descriptor $\varphi$; the spatial descriptor is $1488$-D, comprising $1408$ dispersion features and four $20$-entry organization blocks. MDD combines PCA residual (B1, width $64$), deep-layer deviation (B2), and spatial dispersion/organization (B3) scores by calibrated maximum fusion. Appendix~\ref{app:updated-interface} specifies the descriptor ordering and exact clean-fit/calibration procedure.
+
+Our primary host is hybrid, with a spiking front end followed by an ANN detection pathway. Although ANN features and outputs are available, MDD uses only front-end membrane states, making it independent of the downstream detection head and its output representation. Appendix~\ref{app:generalization} evaluates the same clean-fit procedure on a second, fully spiking detector.
+
+
+\subsection{Main result: MDD OOD detection}
+\label{sec:main}
+Table~\ref{tab:mdd} reports fused MDD AUROC per corruption/severity,
+per-frame~(a) and per-$64$-window~(b, $W{=}64$, ${\approx}3.2$\,s). One score is already strong per frame on four of the six corruptions at severity~5;
+\rev{averaging scores over $64$ frames} (Section~\ref{sec:window}) further increases the AUROC for all corruptions. Even on $W{=}64$, \texttt{polarity\_flip} detection struggles, but as we discussed earlier in Section~\ref{sec:motivation}, it barely harms the network even at the highest severity.
+
+\begin{table}[t]
+      \caption{MDD AUROC}
+      \label{tab:mdd}\label{tab:mdd-frame}\label{tab:mdd-w64}
+      \begin{minipage}[t]{0.49\linewidth}\centering\small
+      {\footnotesize\textbf{(a) per-frame}}\\[2pt]
+      \resizebox{\linewidth}{1.3cm}{%
+      \begin{tabular}{lccccc}
+        \toprule
+        Corruption & S1 & S2 & S3 & S4 & S5 \\
+        \midrule
+        \texttt{hot\_pixel}         & 1.000 & 1.000 & 1.000 & 1.000 & 1.000 \\
+        \texttt{temporal\_jitter}   & 0.673 & 0.724 & 0.775 & 0.825 & 0.863 \\
+        \texttt{event\_rate\_shift} & 0.515 & 0.568 & 0.863 & 0.882 & 0.931 \\
+        \texttt{spatial\_dropout}   & 0.780 & 0.917 & 0.928 & 0.954 & 0.963 \\
+        \texttt{event\_flood}       & 0.504 & 0.508 & 0.517 & 0.531 & 0.551 \\
+        \texttt{polarity\_flip}     & 0.505 & 0.509 & 0.518 & 0.532 & 0.545 \\
+        \bottomrule
+      \end{tabular}}
+      \end{minipage}\hfill
+      \begin{minipage}[t]{0.49\linewidth}\centering\small
+      {\footnotesize\textbf{(b) per-$W{=}64$ window (${\approx}3.2$\,s)}}\\[2pt]
+      \resizebox{\linewidth}{1.3cm}{%
+      \begin{tabular}{lccccc}
+        \toprule
+        Corruption & S1 & S2 & S3 & S4 & S5 \\
+        \midrule
+        \texttt{hot\_pixel}         & 1.000 & 1.000 & 1.000 & 1.000 & 1.000 \\
+        \texttt{temporal\_jitter}   & 0.692 & 0.745 & 0.798 & 0.847 & 0.886 \\
+        \texttt{event\_rate\_shift} & 0.519 & 0.579 & 0.888 & 0.906 & 0.955 \\
+        \texttt{event\_flood}       & 0.556 & 0.602 & 0.692 & 0.795 & 0.892 \\
+        \texttt{spatial\_dropout}   & 0.800 & 0.952 & 0.962 & 0.984 & 0.987 \\
+        \texttt{polarity\_flip}     & 0.511 & 0.520 & 0.534 & 0.553 & 0.568 \\
+        \bottomrule
+      \end{tabular}}
+      \end{minipage}
+  \end{table}
+
+Branch-wise and representation ablations are reported in Section~\ref{sec:mdd-ablation-results}; PCA hyperparameters, fusion method analyses and other experiments are reported in Appendix~\ref{app:mdd-sensitivity}. Cross-dataset transfer to Prophesee Gen4 and cross-model evaluation with a different spiking YOLO detector are reported in Appendix~\ref{app:generalization}. These results show that MDD effectiveness depends not only on the corruption itself, but also on input preprocessing, the representations learned by the host model, and the broader sensor model pipeline.
+
+\subsection{Branch Contributions}
+\label{sec:mdd-ablation-results}
+
+All branch ablations below use the S5 validation pool and non-overlapping $W=64$ windows. The branch parameters, clean references, and calibration scales are held fixed while the reported branch or representation is changed.
+
+\begin{table}[t]
+\caption{MDD branch contributions and leave-one-out at S5 and $W=64$}
+\label{tab:mdd-branch-pair}
+\begin{minipage}[t]{0.49\linewidth}
+\centering\small
+{\footnotesize\textbf{(a) Branch contributions}}\\[2pt]
+\resizebox{\linewidth}{1.4cm}{%
+\begin{tabular}{lcccc}
+\toprule
+Corruption & B1 & B2 & B3 \\
+\midrule
+\texttt{hot\_pixel} & 1.000 & 0.998 & 1.000 \\
+\texttt{temporal\_jitter} & 0.805 & 0.851 & 0.648 \\
+\texttt{event\_rate\_shift} & 0.507 & 0.763 & 0.938 \\
+\texttt{spatial\_dropout} & 0.455 & 0.473 & 0.992 \\
+\texttt{event\_flood} & 0.891 & 0.787 & 0.892 \\
+\texttt{polarity\_flip} & 0.583 & 0.512 & 0.558 \\
+\bottomrule
+\end{tabular}}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.49\linewidth}
+\centering\small
+{\footnotesize\textbf{(b) Leave-one-branch-out}}\\[2pt]
+\resizebox{\linewidth}{1.4cm}{%
+\begin{tabular}{lcccc}
+\toprule
+Corruption & Full & $-$B1 & $-$B2 & $-$B3 \\
+\midrule
+\texttt{hot\_pixel} & 1.000 & 1.000 & 1.000 & 1.000 \\
+\texttt{temporal\_jitter} & 0.886 & 0.846 & 0.887 & 0.830 \\
+\texttt{event\_rate\_shift} & 0.955 & 0.938 & 0.955 & 0.745 \\
+\texttt{spatial\_dropout} & 0.987 & 0.991 & 0.987 & 0.478 \\
+\texttt{event\_flood} & 0.892 & 0.893 & 0.892 & 0.892 \\
+\texttt{polarity\_flip} & 0.568 & 0.558 & 0.568 & 0.598 \\
+\bottomrule
+\end{tabular}}
+\end{minipage}
+\end{table}
+
+The branches respond to different shift types: the deep-layer branch is strongest individually for temporal jitter, while the spatial branch dominates spatial dropout and event-rate shift. The PCA-residual B1 branch is weak in isolation but adds complementary information to the fused detector. Leave-one-out results show that removing B3 collapses dropout detection ($0.987\to0.478$), whereas removing B2 has little effect on fused jitter performance ($0.886\to0.887$); removing B1 reduces jitter from $0.886$ to $0.846$.
+
+\subsection{Representation Ablation}
+
+\paragraph{\rev{Matched representation controls.}}
+\rev{We compare our membrane representation against input histograms, randomly--initialized SNN membranes, spike statistics, and ANN features using the same MDD scoring method.
+Each monitor is fitted and calibrated separately on the same clean splits.
+Table~\ref{tab:representation-mdd-controls} reports mean within-recording
+AUROC at $W=64$.}
+
+\begin{table}[H]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\caption{\rev{MDD results on different available representations at $W=64$.}}
+\label{tab:representation-mdd-controls}
+\rev{%
+\resizebox{0.8\linewidth}{!}{%
+\begin{tabular}{lccccc}
+\toprule
+Corruption / severity
+& \shortstack{Input\\statistics}
+& \shortstack{Random SNN\\membranes}
+& \shortstack{Trained membranes\\(ours)}
+& \shortstack{Trained\\spikes}
+& \shortstack{ANN\\features} \\
+\midrule
+Overall mean, S1--S5 & .697 & .717 & \textbf{.785} & .733 & .530 \\
+\midrule
+Hot pixel, S5 & \textbf{1.000} & \textbf{1.000} & \textbf{1.000} & \textbf{1.000} & .747 \\
+Event flood, S5 & .877 & .865 & \textbf{.885} & .880 & .469 \\
+Temporal jitter, S5 & .520 & .508 & \textbf{.875} & .811 & .429 \\
+Polarity flip, S5 & \textbf{.634} & .521 & .571 & .537 & .443 \\
+Event-rate shift, S5 & .940 & .885 & \textbf{.946} & .882 & .576 \\
+Spatial dropout, S5 & .783 & .882 & \textbf{.983} & .955 & .432 \\
+\midrule
+Mean, S5 & .792 & .777 & \textbf{.877} & .845 & .516 \\
+\bottomrule
+\end{tabular}%
+}%
+}
+\end{table}
+
+\rev{Trained membranes achieve the highest overall mean AUROC
+(.785). They lead on S5 temporal jitter, event-rate shift, and
+spatial dropout, tie on hot pixels, and perform comparably to spike statistics on event flood. Input statistics perform best on polarity flip. Overall, trained membrane statistics provides the strongest representation for MDD among the alternatives evaluated.}
+
+\paragraph{\rev{Descriptor-component diagnostics.}}
+
+We compare the representations using complementary distributional
+statistics. Jensen--Shannon divergence measures the difference between the clean and corrupted score distributions. MMD$^2$ compares their raw vector distributions using a kernel-based two-sample statistic, without fitting a detector~\citep{gretton2012kernel}. C2ST balanced accuracy measures how well a held-out binary classifier distinguishes clean from corrupted samples~\citep{lopezpaz2017revisiting}. AUPR and FPR@95 summarize ranking quality and operating-point behavior.
+
+\begin{table}[H]
+\centering
+\caption{Distributional diagnostics.}
+\label{tab:representation-diagnostics}
+
+\begin{minipage}{\linewidth}
+\centering\small
+\scalebox{0.85}{%
+\begin{tabular}{lrrrrr}
+\toprule
+Representation & AUPR & FPR@95 & JS bits & MMD$^2$ & C2ST BA \\
+\midrule
+Full membrane $\varphi$ & 0.637 & 0.818 & 0.158 & 0.053 & 0.695 \\
+$\mu$ & 0.602 & 0.810 & 0.148 & 0.075 & 0.693 \\
+$\sigma^2$ & 0.569 & 0.944 & 0.025 & 0.027 & 0.666 \\
+$\kappa$ & 0.589 & 0.880 & 0.009 & 0.016 & 0.653 \\
+$\varphi_{\mathrm{spatial}}$ & 0.640 & 0.786 & 0.184 & 0.173 & 0.750 \\
+$\varphi+\varphi_{\mathrm{spatial}}$ & 0.650 & 0.821 & 0.159 & 0.147 & 0.771 \\
+\bottomrule
+\end{tabular}%
+}
+\end{minipage}
+\end{table}
+
+The distributional diagnostics reveal complementary behavior across the representations. The spatial representation has the largest average Jensen--Shannon divergence ($0.184$) and MMD$^2$ ($0.173$) under the reported diagnostic settings. It is particularly effective for hot pixels and event-rate shifts. The concatenated representation provides the strongest supervised separation, with the highest C2ST balanced accuracy ($0.771$) and AUPR ($0.650$), showing that temporal and spatial cues jointly provide useful information
+to a flexible classifier. In contrast, polarity flip shows no robust separation: its JS divergence is near zero across representations, the raw-vector MMD$^2$ tests are non-significant, and C2ST balanced accuracy remains close to chance. Thus, the small polarity-flip differences are not sufficiently consistent across recordings to support a reliable detector.
+\newline
+\rev{Clean and corrupted descriptor and score distributions are shown in
+Appendix~\ref{app:descriptor-score-distributions}.}
+
+\subsection{Calibration and Uncertainty}
+\label{sec:mdd-calibration-results}
+
+\begin{table}[H]
+\centering\small
+\caption{MDD operating points at S5, $W=64$.}
+\label{tab:mdd-calibration-results}
+\begin{tabular}{lrrrrrrr}
+\toprule
+Calibration percentile & Clean FPR & Hot pixel & Jitter & Rate shift & Flood & Dropout & Polarity flip \\
+\midrule
+85\% & 0.146 & 1.000 & 0.713 & 0.893 & 0.812 & 1.000 & 0.216 \\
+90\% & 0.099 & 1.000 & 0.630 & 0.879 & 0.803 & 1.000 & 0.168 \\
+95\% & 0.028 & 1.000 & 0.551 & 0.851 & 0.788 & 1.000 & 0.092 \\
+99\% & 0.005 & 1.000 & 0.389 & 0.349 & 0.783 & 0.008 & 0.034 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The operating points expose the ranking--alarm trade-off. Hot pixels remain detectable at every threshold, while dropout is fully detected through the 95th percentile at a held-out clean FPR of $2.8\%$; its TPR collapses at the
+99th percentile because the extreme threshold excludes most affected windows. Rate shift and flood retain useful recall at the 95th percentile ($85.1\%$ and $78.8\%$, respectively), whereas jitter decreases more steadily.
+Polarity flip remains weak at every operating point, reaching only $9.2\%$ TPR at the 95th-percentile threshold.
+
+\subsection{Windowed aggregation: the deployable operating point}
+\label{sec:window}
+
+Table~\ref{tab:mdd-w64} reports results using $W{=}64$ consecutive frames, corresponding to approximately $3.2$\,s per decision. Each window score is the average of its $W$ frame-level MDD scores. Since each input frame spans $50$\,ms for this model, the observation duration is $T_{\mathrm{obs}} = W \times 0.05$\,s. This operating point targets sustained degradation or drift rather than acute failures requiring sub-second alarms. Figure~\ref{fig:window} shows the severity-5 AUROC sweep over window lengths.
+
+\rev{Combining per-frame input and windowed membrane alarms increases S5 flood-warning coverage from 94.9\% to 100\%, including warnings already active at onset. The fraction of held-out clean frames with an alarm increases from 1.17\% to 3.31\%. See Appendix~\ref{app:two-tier-alarms} for details.}  \paragraph{Windowing versus per-frame signal.}
+For \texttt{event\_flood}, windowing integrates a temporally consistent bias, producing the large $0.55\!\to\!0.98$ gain. \texttt{polarity\_flip} remains close to chance ($0.55\!\to\!0.57$ through $W{=}128$). In
+contrast, \texttt{spatial\_dropout} already has a substantial per-frame signal ($0.96$) and improves modestly to $0.99$ with windowing.
+
+\rev{We recommend the smallest $W$ that meets the desired false-alarm rate within the allowed averaging time. Calibrate thresholds on clean calibration recordings and select $W$ using separate clean validation recordings, without corruption labels.} The full window-length sweep is reported in Appendix~\ref{app:mdd-sensitivity}.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.72\linewidth]{figures/mdd_fused_auroc_vs_window_L5.png}
+  \caption{Fused AUROC vs.\ aggregation window $W$ (S5)}
+  \label{fig:window}
+\end{figure}
+
+\subsection{Matched OOD-detector benchmark}
+\label{sec:mdd-baseline-benchmark}
+
+We compare MDD with the compatible post-hoc detectors in our matched baseline suite under the same Gen1-C sequences, corruption severities and recording split.  We adapt these feature-based baselines to the monitored SNN representations \rev{(Appendix~\ref{app:baseline-settings})}.  The suite includes deep nearest neighbors~\citep{sun2022knn}, DIME \citep{sjogren2021dime}, PatchCore~\citep{roth2022patchcore}, a Gaussian Mahalanobis control~\citep{lee2018mahalanobis}, and a feature-density flow baseline~\citep{cook2024featuredensity}.
+
+\begin{table}[H]
+\centering\scriptsize
+\caption{Matched OOD-detector benchmark at S5.}
+\label{tab:mdd-baseline-benchmark}
+\setlength{\tabcolsep}{3pt}
+\resizebox{0.85\linewidth}{!}{%
+\begin{tabular}{lccccccc}
+\toprule
+Method & Hot pixel & Jitter & Rate shift & Dropout & Flood & Polarity & Mean\\
+\midrule
+MDD (ours) & \textbf{1.000} & \textbf{0.863} & \textbf{0.931} & \textbf{0.963} & 0.551 & \textbf{0.545} & \textbf{0.809}\\
+Membrane-kNN & 0.930 & 0.589 & 0.380 & 0.499 & 0.539 & 0.493 & 0.572\\
+Spike-count-kNN & 0.973 & 0.400 & 0.341 & 0.451 & 0.518 & 0.491 & 0.529\\
+DIME & 0.853 & 0.541 & 0.703 & 0.460 & 0.511 & 0.484 & 0.592\\
+Gaussian Mahalanobis & 0.909 & 0.550 & 0.697 & 0.464 & 0.514 & 0.487 & 0.603\\
+PatchCore & 0.067 & 0.457 & 0.660 & 0.509 & 0.535 & 0.525 & 0.459\\
+FDE-Glow adaptation & 0.974 & 0.605 & 0.665 & 0.464 & 0.512 & 0.524 & 0.624\\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+The matched baselines use the same clean fitting data, calibration split and temporal history as MDD.
+
+\subsection{Efficient MDD for Resource-Constrained Hardware}
+\label{sec:efficient-mdd}
+
+To complement the low-compute SNN, we implement Efficient MDD: an MCU-oriented streaming float32 C version of MDD operating directly on sampled post-step membrane potentials. It preserves clean-fit multi-branch deviation
+scoring while using fixed-cost streaming computations. It samples four fixed channels from each PLIF layer at strides $(8,4,4,4)$, shares temporal and spatial statistics across branches, evaluates four compact 20-dimensional layerwise Mahalanobis scores and one recurrent flatness score, and fuses the clean-calibrated scores by their maximum. PCA residuals, rank lookup, spatial sorting, and other expensive operations are removed. Appendix~\ref{app:efficient-mdd-app} gives the descriptor, state, implementation, and validation details.
+
+At severity~5, Efficient MDD obtains macro AUROC $0.7694$ per frame and $0.8309$ with $W=64$ windows. The original version obtains $0.8090$ and $0.8813$, respectively. Windowing averages approximately $3.2$\,s of observations and does not change the measured per-frame compute time.
+
+\begin{table*}[t]
+\centering
+\caption{Efficient MDD results. \textbf{(a)} Measured latency per frame \textbf{(b)} Severity-5 AUROC with $W=64$.}
+\label{tab:efficient-mdd-results}
+
+\begin{minipage}[t]{0.50\linewidth}
+\centering\small
+{\footnotesize\textbf{(a) Native-C latency}}\\[2pt]
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lccc}
+\toprule
+Target & Captured max (ms) & $<50$~ms\\
+\midrule
+STM32F103RE (M3)      & 247.05 & No\\
+STM32L475 (M4F)        & 10.84 & Yes\\
+nRF52840 (M4F)         & 13.62 & Yes\\
+nRF52832 DK (M4F)      & 19.42 & Yes\\
+DWM3001 nRF52833 (M4F) & 19.46 & Yes\\
+\bottomrule
+\end{tabular}}
+\end{minipage}
+\hfill
+\begin{minipage}[t]{0.46\linewidth}
+\centering\small
+{\footnotesize\textbf{(b) Windowed AUROC, $W=64$}}\\[2pt]
+{\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{0.85}%
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Corruption & Reference & Efficient\\
+\midrule
+\texttt{hot\_pixel}         & 1.0000 & 1.0000\\
+\texttt{event\_flood}       & 0.8922 & 0.8886\\
+\texttt{temporal\_jitter}   & 0.8862 & 0.7481\\
+\texttt{event\_rate\_shift} & 0.9549 & 0.8884\\
+\texttt{spatial\_dropout}   & 0.9869 & 0.9264\\
+\texttt{polarity\_flip}     & 0.5677 & 0.5340\\
+\midrule
+Macro                       & 0.8813 & 0.8309\\
+\bottomrule
+\end{tabular}}
+\end{minipage}
+\end{table*}
+
+The latency measurements cover the native C monitor from sampled membrane potentials to final score, excluding SNN execution, raw-Vmem gathering, transfer etc. The model produces one input frame every $50$\,ms; Efficient MDD must therefore
+complete scoring within $50$\,ms to sustain real-time operation without backlog. We measure the sampled-Vmem-to-score C path on physical boards in the FIT IoT-LAB remote testbed~\citep{adjih2015iotlab}. All tested M4F targets
+remain within this budget, whereas the STM32F103RE (M3, software floating point)has a captured maximum of 247.05\,ms and cannot keep pace with the input stream. The reduced descriptor, fixed scorer, memory footprint, input-traffic accounting, and per-severity results are detailed in Appendix~\ref{app:efficient-mdd-app}.
+
+

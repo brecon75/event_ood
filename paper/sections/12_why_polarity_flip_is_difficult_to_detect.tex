@@ -1,0 +1,176 @@
+\section{Why Polarity Flip Is Difficult to Detect}
+\label{app:polarity-failure}
+
+Polarity flip is the weakest corruption for MDD on the primary Gen1 host:
+at S5 its AUROC is $0.545$ per frame and $0.568$ at $W=64$.
+The diagnostics below identify two sources of difficulty: the corruption
+leaves some frames unchanged, and moment aggregation can discard
+polarity-sensitive membrane changes. They also distinguish this detection
+failure from the host detector's relatively small aggregate task degradation.
+
+\subsection{Corruption Rule and Unchanged Frames}
+
+The binned corruption exchanges the complete ON and OFF ten-bin blocks
+independently for each frame, with probabilities
+$q=0.05,0.10,0.20,0.35,0.50$ at S1--S5. It does not independently reverse
+each event's polarity. A selected frame retains its total activity and
+spatial support while exchanging its polarity channels; an unselected frame
+is identical to its clean counterpart.
+
+For a fixed memoryless frame score, let $A_{\rm full}$ be its population
+AUROC against inputs that are always swapped. Independence of the flip mask
+gives the tie-aware mixture identity
+\begin{equation}
+ A_q=(1-q)\frac12+qA_{\rm full}
+     =\frac12+q\left(A_{\rm full}-\frac12\right).
+ \label{eq:polarity-mixture}
+\end{equation}
+Even perfect separation of fully swapped frames therefore gives
+$A_q\leq\frac12+\frac q2$, which is $0.75$ at S5. This population identity
+isolates dilution by untouched frames. It is not a ceiling for the deployed
+window score or the history-dependent spatial branch: both can accumulate
+evidence across frames. The observed weak detection also requires examining
+what evidence survives feature extraction.
+
+\subsection{Membrane Changes Can Cancel in the Descriptor}
+
+Polarity-sensitive activity need not disappear from the network to disappear
+from its moment descriptor. At a fixed layer, channel, and spatial location,
+let $v_t$ and $v'_t$ be the clean and fully swapped membrane responses.
+Define their even and odd components by
+\begin{equation}
+ A_t=\frac{v_t+v'_t}{2},\qquad B_t=\frac{v_t-v'_t}{2},\qquad
+ a_t=A_t-\mathbb E_t A_t,\quad b_t=B_t-\mathbb E_t B_t,
+\end{equation}
+where $\mathbb E_t$ is the finite average over temporal bins.
+The exact moment differences, with primes denoting swapped responses, are
+\begin{align}
+ \mu'-\mu&=-2\mathbb E_t B_t,\\
+ \nu'-\nu&=-4\mathbb E_t[a_tb_t],\\
+ m'_4-m_4&=-8\mathbb E_t[a_t^3b_t+a_tb_t^3].
+ \label{eq:polarity-cancellation}
+\end{align}
+Here $\nu$ is the unfloored central variance and $m_4$ the fourth central
+moment. These identities are algebraic and do not assume linear neurons,
+small perturbations, or negligible resets. A large odd response $B_t$ can
+coexist with small moment changes when its signed contributions cancel.
+If all three differences vanish, the implemented variance floor and excess
+kurtosis are also unchanged. For approximate equality, the kurtosis
+denominator must additionally be controlled.
+
+Global average pooling can cancel further differences across locations.
+To quantify this, for a paired moment-difference map $d(c,z)$ we measure
+\begin{equation}
+ \rho(d)=\frac{\sum_c|\operatorname{GAP}(d_c)|}
+ {\sum_c\operatorname{GAP}(|d_c|)}.
+ \label{eq:polarity-retention}
+\end{equation}
+A value near zero indicates strong cancellation of signed changes under
+spatial pooling; a value of one indicates no cancellation. This statistic
+measures aggregation loss, rather than clean-versus-corrupted separability.
+
+\subsection{Checkpoint Diagnostics}
+
+A pilot evaluated fully swapped real frames from four segments
+of one underlying recording, with fresh neuron and spatial state for each
+observation. It executed the four monitored PLIF blocks with their checkpoint weights strictly loaded. This isolates descriptor behavior.
+
+\begin{table}[H]
+\centering\small
+\caption{Polarity changes before and after pooling.}
+\label{tab:polarity-pooling}
+\begin{tabular}{lrrrr}
+\toprule
+Diagnostic median & PLIF 1 & PLIF 2 & PLIF 3 & PLIF 4\\
+\midrule
+Raw membrane relative change & .211 & .257 & .345 & .634\\
+Mean-map retention $\rho$ & .237 & .171 & .232 & .195\\
+Variance-map retention $\rho$ & .273 & .237 & .260 & .184\\
+Kurtosis-map retention $\rho$ & .149 & .112 & .117 & .068\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The raw membrane relative change is
+$\|V'-V\|_2/\|V\|_2$; undefined zero-denominator retention ratios are
+excluded. Variance retention uses the unfloored central variance, while
+kurtosis uses the implemented variance floor. Substantial membrane changes
+coexist with much smaller signed changes after pooling. In the deepest
+layer, the median retained fractions are only $19.5\%$ for mean changes,
+$18.4\%$ for variance changes, and $6.8\%$ for kurtosis changes.
+The pooled descriptor changes on 31 of the 32 frames, so these results
+support attenuation of polarity evidence rather than exact invariance on
+ordinary inputs. The checkpoint's first-layer ON/OFF filters have relative
+difference $1.590$; nearly identical polarity filters do not explain the result.
+
+\paragraph{An exact descriptor-collision mechanism.}
+The audited stem applies a shared binwise computation under its extraction
+and reset protocol. Construct ten input bins by concatenating five arbitrary
+two-polarity bins with their polarity-swapped copies. Swapping ON/OFF then
+permutes the two five-bin halves. Any shared nonlinear binwise response
+undergoes the same permutation, which preserves its temporal moments at
+every spatial location. Consequently, both the pooled descriptor and the
+spatial moment maps are invariant. With matched histories and initial
+persistence state, the organization features are invariant as well.
+
+In the executed checkpoint witness, raw membrane relative changes across
+the four layers are $.717,.648,.485,.441$, whereas the relative changes of
+the pooled and freshly initialized spatial descriptors are only
+$5.86\times10^{-8}$ and $1.09\times10^{-7}$. This demonstrates a nontrivial
+input change that the descriptors cannot distinguish. The changed real
+pilot frames do not satisfy this exact permutation relation, so the witness
+establishes a possible failure mechanism rather than its frequency in Gen1.
+Any fixed MDD scorer assigns equal scores to exactly equal complete
+descriptor inputs; changing the downstream score alone cannot resolve such
+collisions.
+
+\subsection{What the Current MDD Results Show}
+
+\begin{table}[H]
+\centering\small
+\caption{Current MDD polarity detection at S5.}
+\label{tab:polarity-current-mdd}
+\begin{tabular}{lc}
+\toprule
+Score or aggregation & AUROC\\
+\midrule
+B1: PCA residual, $W=64$ & .583\\
+B2: deep-layer deviation, $W=64$ & .512\\
+B3: spatial deviation, $W=64$ & .558\\
+Fused MDD, $W=1$ & .545\\
+Fused MDD, $W=64$ & .568\\
+Fused MDD, full recording & .593\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+No branch provides strong polarity separation. In particular, the spatial
+branch's weak result shows that adding organization statistics does not
+recover enough evidence for this corruption. Increasing aggregation from
+one frame to an entire recording improves AUROC only modestly. Removing B3
+raises S5 $W=64$ polarity AUROC to $.598$, but separation remains weak;
+maximum fusion contributes to the loss without being its sole cause.
+Together with the checkpoint diagnostics, these results support a limitation
+of the retained statistics and their clean-fit scoring, rather than a problem
+that window averaging alone resolves.
+
+\paragraph{Relation to task performance.}
+Polarity flip also causes relatively little aggregate task degradation:
+mAP decreases from $.358$ on clean inputs to $.344$ at S5. Nevertheless,
+MDD is intended to detect corruption, and its weak polarity separation
+remains a limitation. The membrane diagnostics offer a more direct
+explanation: polarity-sensitive responses change, but much of their signed
+variation cancels in the retained moment statistics. Thus a corruption
+can alter internal activity without producing a strong deviation in
+the descriptors used by MDD.
+
+\paragraph{Conclusion.}
+Polarity exchange preserves activity magnitude and spatial support, while
+its signed membrane changes can cancel under temporal moments and spatial
+pooling. This leaves MDD with weak evidence even when individual membrane
+responses change substantially. Untouched-frame dilution adds difficulty,
+and the current branch and window results show that neither spatial
+organization nor longer averaging fully addresses it. The findings motivate
+testing descriptors that retain polarity-specific or ordered temporal
+information.
+

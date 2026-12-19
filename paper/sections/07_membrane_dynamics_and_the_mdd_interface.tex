@@ -1,0 +1,334 @@
+\section{Membrane Dynamics and the MDD Interface}
+\label{app:theory}
+
+This appendix specifies the descriptors and three-branch MDD scorer used in
+the experiments and provides conditional interpretations of membrane responses
+to corruption. The analytical results concern simplified membrane dynamics;
+they do not establish monotonicity of the descriptors or the complete detector.
+
+\subsection{Descriptor and Detector Interface}
+\label{app:updated-interface}
+
+\paragraph{Pooled descriptor.}
+For a monitored channel $c$, let $V_{tc}(z)$ denote the membrane value at
+temporal bin $t$ and spatial location $z$. The temporal moment maps are
+\begin{equation}
+ \nu_c(z)=\max\left\{\frac1T\sum_t(V_{tc}(z)-\mu_c(z))^2,10^{-8}\right\},\qquad
+ \kappa_c(z)=\frac{T^{-1}\sum_t(V_{tc}(z)-\mu_c(z))^4}{\nu_c(z)^2}-3.
+\end{equation}
+The pooled descriptor concatenates, in layer order, the channel vectors of
+globally averaged means, variances, and excess kurtoses:
+\begin{equation}
+ \varphi_c=[\operatorname{GAP}(\mu_c),\operatorname{GAP}(\nu_c),
+ \operatorname{GAP}(\kappa_c)],\qquad
+ \operatorname{GAP}(m)=\frac1{HW}\sum_z m(z).
+ \label{eq:pooled-descriptor}
+\end{equation}
+The four monitored PLIF layers have $64/128/256/256$ channels, giving
+$\varphi\in\mathbb R^{2112}$. Within each layer, all mean entries precede
+all variance entries and then all kurtosis entries.
+
+\paragraph{Spatial descriptor.}
+The spatial descriptor retains two dispersion statistics per channel and
+one organization block per layer:
+\begin{equation}
+ \varphi_{\rm spatial}=[b_{\rm disp};o_1;o_2;o_3;o_4],\qquad
+ b_{\rm disp}\in\mathbb R^{1408},\quad o_\ell\in\mathbb R^{20}.
+ \label{eq:spatial-dimension}
+\end{equation}
+The dispersion statistics are the population spatial variance of $\mu_c$
+and the participation ratio of $\nu_c$,
+\begin{equation}
+ P_c=\frac{(\sum_z\nu_c(z))^2}{D\sum_z\nu_c(z)^2},\qquad D=HW.
+ \label{eq:participation-ratio}
+\end{equation}
+Within each layer's dispersion block, spatial variances precede participation
+ratios. The organization blocks use the valid spatial region, excluding padding.
+
+For either moment map $m_c\in\{\mu_c,\nu_c\}$, define
+\begin{equation}
+ r_c(\mathcal A;m)=
+ \frac{\operatorname{std}_{z\in\mathcal A}m_c(z)}
+ {\max\{\operatorname{std}_{z}m_c(z),10^{-8}\}}.
+ \label{eq:local-flatness}
+\end{equation}
+All standard deviations here use population normalization. For window scales
+$q\in\{1/4,1/8\}$, the implementation uses window dimensions
+$\max\{2,\operatorname{round}(qH)\}$ and
+$\max\{2,\operatorname{round}(qW)\}$, with strides equal to one quarter of
+each window dimension, rounded down and floored at one. It averages $r_c$
+over channels at each window position and retains the minimum over positions.
+This produces four entries: two scales for each of the two moment maps.
+
+For $3\times3$ windows with stride one, define the cross-channel map
+$C_m(z)=\max_c r_c(\mathcal A_z;m)$. For each moment map, the descriptor
+stores its $0.001,0.005,0.02$ spatial quantiles and the fractions of locations
+with $C_m<0.02,0.05,0.1$. These contribute another twelve entries.
+For frame $n$ within a recording, define
+\begin{equation}
+ I_n(z)=\mathbf1\{C_{\mu,n}(z)<0.05,\ C_{\nu,n}(z)<0.05\},\qquad
+ R_n(z)=\frac1n\sum_{k=1}^{n}I_k(z).
+\end{equation}
+The final four entries are the $0.995,0.999$ quantiles of $R_n$ and the
+fractions of locations with $R_n>0.9$ and $R_n>0.99$. Persistence is causal
+and resets at recording boundaries. Its quantiles are stored in the descriptor
+but are not used by the MDD organization scorer below.
+
+\paragraph{Clean calibration.}
+Let $\mathcal F$ and $\mathcal K$ denote the clean fitting and calibration
+frames. For a scalar statistic $q$, the score normalization is explicitly
+\begin{equation}
+ \mathcal C_q(q)=\frac{q-\operatorname{mean}_{\mathcal K}(q)}
+ {\operatorname{std}_{\mathcal K}(q)+\epsilon},\qquad \epsilon=10^{-9}.
+ \label{eq:score-calibration}
+\end{equation}
+These affine normalizations are applied separately to the statistics specified
+below. They do not convert the final fused score into a probability.
+
+\paragraph{B1: PCA residual.}
+Standardize $\varphi$ using clean-fit coordinate means and standard deviations,
+then subtract the clean-fit PCA centering vector:
+\begin{equation}
+ x=\frac{\varphi-\mu_{\mathcal F}}{\sigma_{\mathcal F}+\epsilon}
+       -\mu_{\rm PCA},\qquad
+ e=\sqrt{\max\{\|x\|_2^2-\|Ux\|_2^2,0\}},
+ \label{eq:pca-residual}
+\end{equation}
+where the rows of $U\in\mathbb R^{64\times2112}$ are the retained orthonormal
+PCA directions. The implementation first normalizes $e$ using its clean-fit
+mean and standard deviation, then normalizes that statistic on clean calibration:
+\begin{equation}
+ q_e=\frac{e-\operatorname{mean}_{\mathcal F}(e)}
+ {\operatorname{std}_{\mathcal F}(e)+\epsilon},\qquad
+ a_1=\mathcal C_{q_e}(q_e).
+ \label{eq:branch-one}
+\end{equation}
+B1 scores the upper tail of reconstruction residual; it does not use an
+absolute radius deviation or a direction-conditioned nearest-neighbor score.
+
+\paragraph{B2: deep-layer deviation.}
+Let $h\in\mathbb R^{768}$ be the deepest layer's pooled descriptor. With its
+clean-fit mean and Ledoit--Wolf covariance estimate, define
+\begin{equation}
+ d_{\rm L4}^2=(h-\mu_{\rm L4})^\top\Sigma_{\rm L4}^{-1}(h-\mu_{\rm L4}),
+ \qquad q_{\rm L4}=\frac{|d_{\rm L4}^2-m_{\rm L4}|}{\delta_{\rm L4}},
+ \qquad a_2=\mathcal C_{q_{\rm L4}}(q_{\rm L4}).
+ \label{eq:branch-two}
+\end{equation}
+Here $m_{\rm L4}$ is the median clean-calibration distance, and
+$\delta_{\rm L4}$ is its unscaled median absolute deviation plus $\epsilon$.
+The absolute deviation allows both unusually large and unusually small distances
+to contribute evidence.
+
+\paragraph{B3: spatial dispersion and organization.}
+Standardize $b_{\rm disp}$ coordinate-wise using clean-fit statistics and
+fit a Ledoit--Wolf covariance in that standardized space. Define
+\begin{equation}
+ d_{\rm sp}^2=(\tilde b_{\rm disp}-\mu_{\rm sp})^\top
+ \Sigma_{\rm sp}^{-1}(\tilde b_{\rm disp}-\mu_{\rm sp}),\qquad
+ q_{\rm sp}=\frac{|d_{\rm sp}^2-m_{\rm sp}|}{\delta_{\rm sp}},
+ \label{eq:spatial-distance}
+\end{equation}
+where $m_{\rm sp}$ and $\delta_{\rm sp}$ are the clean-calibration median
+and unscaled median absolute deviation plus $\epsilon$.
+
+Write $o_\ell=(f_{\ell1},\ldots,f_{\ell16},p_{\ell1},p_{\ell2},
+g_{\ell1},g_{\ell2})$: the first sixteen entries are the local-variation
+statistics defined above, the next two are persistence quantiles, and the
+last two are persistence fractions. Let
+\begin{equation}
+ c_{\rm flat}=\max_{\ell=1,\ldots,4\,;\,j=1,\ldots,16}
+ s_j\frac{f_{\ell j}-\mu_{\ell j,\mathcal F}}
+ {\sigma_{\ell j,\mathcal F}+\epsilon},\qquad
+ s_j=\begin{cases}-1,&j\leq10,\\+1,&j>10.\end{cases}
+ \label{eq:flatness-score}
+\end{equation}
+Thus low window minima or low coherence quantiles, and high flat-location
+fractions, increase the flatness component. Construct five organization components,
+\begin{equation}
+ c=[\min(g_{11},g_{12}),\ldots,\min(g_{41},g_{42}),c_{\rm flat}].
+\end{equation}
+Because the two persistence thresholds are nested, each minimum equals the
+fraction above the stricter threshold. For component $j$, let
+$c_{ij}^{\rm ref}$ be its value in clean-fit reference frame $i$, using at
+most $100{,}000$ fitting frames. Its mid-rank percentile and the organization score are
+\begin{equation}
+ F_j^{\rm mid}(c_j)=\frac{
+ \#\{i:c_{ij}^{\rm ref}<c_j\}+\tfrac12\#\{i:c_{ij}^{\rm ref}=c_j\}}
+ {N_{\rm ref}},\qquad
+ q_{\rm org}=\max_{j=1,\ldots,5}F_j^{\rm mid}(c_j).
+ \label{eq:organization-score}
+\end{equation}
+The spatial branch and final fusion are exactly
+\begin{equation}
+ a_3=\max\{\mathcal C_{q_{\rm sp}}(q_{\rm sp}),
+                 \mathcal C_{q_{\rm org}}(q_{\rm org})\},\qquad
+ a_{\rm MDD}=\max\{a_1,a_2,a_3\}.
+ \label{eq:plain-max-fusion}
+\end{equation}
+In particular, $c_{\rm flat}$ enters through the organization percentile;
+it is not fused as a separate uncalibrated score.
+
+\paragraph{Windowing and data use.}
+Confidence-window aggregation averages consecutive frame-level fused scores
+within each recording. It is separate from the recording history used for
+persistence. The sequence-disjoint partition is $50\%$ fitting, $10\%$
+calibration, $10\%$ sensitivity testing, and $30\%$ held-out validation.
+Descriptor standardization, PCA, covariance estimates, and organization
+references use clean fitting frames; score normalization and thresholds use
+clean calibration frames.
+
+\subsection{Membrane Dynamics and Reset Error}
+\label{app:reset-error}
+
+For severity $\gamma\geq0$, write
+\begin{equation}
+ X_t(\gamma)=X_t(0)+\gamma\Delta_t+\varepsilon_t(\gamma),\qquad
+ \mathbb E[\varepsilon_t(\gamma)]=0.
+ \label{eq:theory-input}
+\end{equation}
+Consider the idealized stable recurrence with subtractive reset,
+\begin{equation}
+ V_t=\lambda V_{t-1}+WX_t-\theta s_{t-1},\qquad 0<\lambda<1.
+ \label{eq:reset-dynamics}
+\end{equation}
+This recurrence is an analytical approximation, rather than an exact
+specification of every host's PLIF update or reset rule. For matched initial
+states, the clean-to-corrupted difference decomposes as
+\begin{equation}
+ \delta V_t=L_t(\gamma)+R_t,\quad
+ L_t(\gamma)=\sum_{k=1}^t\lambda^{t-k}W
+ (\gamma\Delta_k+\varepsilon_k(\gamma)),\quad
+ R_t=-\theta\sum_{k=1}^t\lambda^{t-k}
+ (s_{k-1}^{\rm corr}-s_{k-1}^{\rm clean}).
+ \label{eq:linear-response}
+\end{equation}
+For a scalar neuron with binary spikes and disagreement probabilities
+$p_k=\Pr(s_k^{\rm corr}\ne s_k^{\rm clean})\leq p$, the triangle inequality gives
+\begin{equation}
+ \mathbb E|R_t|\leq\theta\sum_{k=1}^t\lambda^{t-k}p_{k-1}
+ \leq\theta p\frac{1-\lambda^t}{1-\lambda}.
+ \label{eq:reset-error}
+\end{equation}
+The same bound applies coordinate-wise to a layer under the corresponding
+per-neuron disagreement assumption. It is conservative and may become
+uninformative when disagreement is large or leakage is weak. A small
+$p/(1-\lambda)$ controls the absolute reset-error bound; neglecting resets
+relative to $L_t$ additionally requires that this error be small compared
+with the input-driven response.
+
+For excitatory shifts that increase firing, additional resets oppose the
+driving shift and can attenuate mean membrane changes. Neither this bound
+nor the recurrence implies a universal membrane range of $[0,\theta)$.
+Variance, kurtosis, and spatial organization can change even when reset
+feedback limits mean drift, motivating descriptors beyond the mean alone.
+
+\subsection{Conditional Linear-Response Results}
+\label{app:linear-response}
+
+\paragraph{Mean response.}
+With matched initial states and the zero-mean noise assumption above,
+\begin{equation}
+ \mathbb E[\delta V_t]=\gamma b_t+\mathbb E[R_t],\qquad
+ b_t=\sum_{k=1}^t\lambda^{t-k}W\mathbb E[\Delta_k].
+ \label{eq:mean-drift}
+\end{equation}
+A mean input perturbation can therefore affect mean membrane statistics
+when its temporally accumulated projection $b_t$ is nonzero. Reset feedback
+can oppose this response; nonzero input mean alone does not guarantee a
+nonzero membrane drift or monotonic MDD score.
+
+\paragraph{Covariance under temporally white input.}
+For the reset-free vector model $V_t=\lambda V_{t-1}+WX_t$, with scalar
+leak $\lambda$ and temporally uncorrelated stationary input of covariance
+$\Sigma_X$, the stationary covariance is
+\begin{equation}
+ \Sigma_V=\lambda^2\Sigma_V+W\Sigma_XW^\top
+       =\frac{W\Sigma_XW^\top}{1-\lambda^2}.
+ \label{eq:white-input-covariance}
+\end{equation}
+Thus positive-semidefinite input covariance growth implies
+positive-semidefinite membrane covariance growth in this model. The expression
+requires temporally uncorrelated input; it does not directly describe correlated
+event bins or nonlinear reset dynamics.
+
+\paragraph{Temporal autocovariance.}
+For a stationary scalar reset-free model $V_t=\lambda V_{t-1}+gX_t$, use
+$g$ for the scalar input gain to distinguish it from confidence-window length.
+Assuming finite second moments and convergence of the covariance sum,
+\begin{equation}
+ \operatorname{Var}(V)=\frac{g^2}{1-\lambda^2}
+ \left[\Gamma_X(0)+2\sum_{j\geq1}\lambda^j\Gamma_X(j)\right].
+ \label{eq:temporal-covariance}
+\end{equation}
+Consequently,
+\begin{equation}
+ \Delta\operatorname{Var}(V)=\frac{g^2}{1-\lambda^2}
+ \left[\Delta\Gamma_X(0)+2\sum_{j\geq1}\lambda^j\Delta\Gamma_X(j)\right].
+ \label{eq:temporal-covariance-change}
+\end{equation}
+The zero-lag term vanishes only when marginal input variance is preserved.
+The benchmark's temporal jitter can truncate activity at bin boundaries,
+so this simplification is not assumed. The sign of the variance change depends
+on both marginal variance and temporal correlation changes.
+
+\paragraph{Quadratic deviations: expansive and contracting shifts.}
+For a random vector $Y_\gamma$ with mean $\mu_0+\gamma b$ and covariance
+$\Sigma_0+\gamma A$, and a fixed positive-definite precision $Q$,
+\begin{equation}
+ \mathbb E[(Y_\gamma-\mu_0)^\top Q(Y_\gamma-\mu_0)]
+ =\operatorname{tr}(Q\Sigma_0)+\gamma\operatorname{tr}(QA)
+   +\gamma^2b^\top Qb.
+ \label{eq:quadratic-response}
+\end{equation}
+This expectation is non-decreasing for $\gamma\geq0$ when $A\succeq0$.
+That condition describes expansive covariance shifts and is not assumed
+for spatial dropout or under-rate corruption. With covariance contraction,
+the quadratic distance can decrease. B2 and the dispersion part of B3 use
+absolute deviations from clean-calibration distance medians to admit either
+tail as evidence. This design does not itself guarantee detection or
+monotonicity, and the quadratic expectation result is not a theorem about
+the nonlinear descriptors or fused MDD score.
+
+\subsection{Membranes, Spikes, and Spatial Pooling}
+\label{app:data-processing}
+
+Let $C$ denote a corruption variable, $U$ the complete pre-threshold membrane
+trajectory, and $S$ its spike train. With fixed thresholds and neuron rules,
+$S$ is a deterministic function of $U$, so the data-processing inequality gives
+\begin{equation}
+ I(C;S)\leq I(C;U).
+\end{equation}
+This statement concerns the complete pre-threshold trajectory. It does not
+imply that the compressed descriptors $\varphi$ or $\varphi_{\rm spatial}$
+retain more corruption information than spike descriptors, nor that stored
+post-reset states alone determine the spikes. Those comparisons require
+empirical evaluation. Membrane moments provide a complementary description
+of continuous state changes that spike counts can discard.
+
+\paragraph{Spatial information under global average pooling.}
+If two moment maps $M,M'$ satisfy
+\begin{equation}
+ \operatorname{GAP}(M)=\operatorname{GAP}(M'),
+\end{equation}
+any statistic depending only on that pooled value assigns them the same
+value. In particular, spatial permutations preserve GAP while potentially
+changing local flatness and persistence. If this equality holds for every
+channel and retained moment map, the full pooled descriptor is identical.
+This establishes a limitation of pooling, rather than undetectability of
+a particular corruption: MDD also retains spatial dispersion and organization.
+
+\subsection{Scope and Limitations}
+\label{app:theory-limitations}
+
+The analytical results assume stable linear dynamics, matched initial states,
+and the specified noise or stationarity conditions. Reset disagreement limits
+the accuracy of the reset-free approximation, especially under severe shifts.
+The expansive-covariance result does not cover subtractive corruptions, and
+the information inequality applies to complete trajectories rather than their
+compressed descriptors. These results motivate the monitored statistics;
+they do not prove monotonicity, corruption independence, or performance of
+the three-branch detector. Detection performance is measured empirically on
+the held-out validation split.
+
+

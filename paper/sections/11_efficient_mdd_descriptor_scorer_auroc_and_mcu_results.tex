@@ -1,0 +1,131 @@
+\section{Efficient MDD: descriptor, scorer, AUROC, and MCU results}
+\label{app:efficient-mdd-app}
+
+
+
+
+Efficient MDD  monitors four frozen channels in each of the four PLIF layers and samples every eighth spatial
+position in layer 1 and every fourth position in layers 2--4. The sampled post-step Vmem tensors have shapes $(10,4,16,20)$, $(10,4,16,20)$, $(10,4,8,10)$, and $(10,4,8,10)$. The channel indices and sampling grid are
+fixed using clean-fit data. Input collection from the host SNN and transfer to the monitor are outside the measured C compute interval.
+
+The extractor accumulates temporal mean, variance, and kurtosis maps, their spatial summaries, and four layerwise persistent-flatness fractions. The scorer uses 84 active features: 80 moment/spatial features and four
+persistence features. It takes the maximum of five clean-calibrated scores: four layerwise quadratic-form deviations and one persistence deviation. It uses no PCA projection, RCF lookup, or stored clean reference set.
+Persistent counters are reset at recording boundaries; averaging over a 64-frame decision window is performed outside the per-frame scorer.
+
+\begin{figure*}[t]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[font=\small,>=Latex,
+ box/.style={draw,rounded corners,align=center,fill=blue!5,inner sep=5pt},
+ branch/.style={box,fill=green!7,text width=2.1cm},
+ ext/.style={box,fill=gray!10},
+ flow/.style={->,thick}]
+\node[ext] (source) at (5.4,0.5)
+ {SNN post-step Vmem};
+\node[box] (input) at (5.4,-1.3)
+ {Sampled Vmem};
+\node[box] (maps) at (5.4,-2.8)
+ {Shared statistics};
+\draw[flow] (source) -- (input);
+\draw[flow] (input) -- (maps);
+\foreach \x/\l in {0/1,2.7/2,5.4/3,8.1/4}{
+ \node[branch] (phi\l) at (\x,-4.4)
+ {Layer $\l$: $\phi_\l$\\};
+ \node[branch] (score\l) at (\x,-6.1)
+ {Mahalanobis $\l$\\};
+ \draw[flow] (maps.south) -- (5.4,-3.5) -| (phi\l.north);
+ \draw[flow] (phi\l) -- (score\l);
+}
+\node[branch,fill=orange!12] (persist) at (10.8,-4.4)
+ {Patch flatness};
+\node[branch,fill=orange!12] (score5) at (10.8,-6.1)
+ {Spatial Branch};
+\draw[flow] (maps.south) -- (5.4,-3.5) -| (persist.north);
+\draw[flow] (persist) -- (score5);
+\draw[flow] (persist.east) -- (12.4,-4.4) -- (12.4,-3.4)
+ -- (10.8,-3.4) -- (persist.north);
+\node[anchor=west,align=left,font=\scriptsize] at (12.5,-3.9)
+ {Counts + frame index\\retained for next frame};
+\node[box] (fusion) at (5.4,-8.0)
+ {Maximum of five calibrated scores};
+\foreach \l in {1,2,3,4,5}{
+ \draw[thick] (score\l.south) -- (score\l.south |- 0,-7.15);
+}
+\draw[thick] (0,-7.15) -- (10.8,-7.15);
+\draw[flow] (5.4,-7.15) -- (fusion.north);
+\draw[dashed,gray,rounded corners] (-1.45,-0.5) rectangle (15.4,-8.7);
+\node[anchor=north east,font=\footnotesize,align=right] at (15.2,-0.65)
+ {Measured native-C region\\Sampled Vmem $\rightarrow$ score};
+\end{tikzpicture}}
+\caption{Efficient MDD}
+\label{fig:efficient-mdd-flow}
+\end{figure*}
+
+
+\subsection{AUROC by severity}
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{MDD and Efficient MDD AUROC.}
+\label{tab:efficient-mdd-current-auroc}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{l*{10}{c}}
+\toprule
+& \multicolumn{5}{c}{MDD} & \multicolumn{5}{c}{Efficient MDD}\\
+Corruption & S1 & S2 & S3 & S4 & S5 & S1 & S2 & S3 & S4 & S5\\
+\midrule
+Hot pixel & 1.000 & 1.000 & 1.000 & 1.000 & 1.000 & .571 & .908 & 1.000 & 1.000 & 1.000\\
+Temporal jitter & .692 & .745 & .798 & .847 & .886 & .559 & .604 & .631 & .659 & .748\\
+Event rate shift & .519 & .579 & .888 & .906 & .955 & .508 & .515 & .728 & .743 & .888\\
+Spatial dropout & .800 & .952 & .962 & .984 & .987 & .493 & .493 & .500 & .505 & .926\\
+Event flood & .556 & .602 & .692 & .795 & .892 & .545 & .615 & .710 & .791 & .889\\
+Polarity flip & .511 & .520 & .534 & .553 & .568 & .503 & .493 & .500 & .495 & .534\\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+The efficiency reduction preserves the large, localized deviations caused by hot pixels and event flood, and retains strong S5 detection for rate shift and spatial dropout. Its loss is concentrated in temporal jitter ($-.138$ AUROC at S5) and, to a lesser extent, rate shift and spatial dropout, suggesting that the reduced channel and spatial sampling discards some of the fine spatiotemporal evidence used by the full descriptor. Compared with MDD, this degradation is more pronounced at lower severities: the reduced descriptor reaches high AUROC later for temporal jitter, rate shift, spatial dropout, and event flood. Hot pixels are the exception, remaining easy to detect from S2, while polarity flip is difficult for both detectors throughout.
+
+\subsection{Physical-MCU measurements}
+Table~\ref{tab:efficient-mdd-current-mcu}reports the maximum observed sampled-Vmem-to-score time across 330 checked measurements per board. The compute interval includes four layer extraction/state calls and scoring, but excludes the external SNN, raw-Vmem gathering, and fixture staging. The implementation is a static float32 C routine with fixed channel indices, fixed spatial strides, and clean-fitted scorer parameters compiled into read-only arrays. It processes each sampled Vmem layer in place, accumulates the required temporal moments and persistence state without materializing full descriptors, then evaluates the five fixed score branches and their maximum fusion.
+
+\begin{table}[H]
+\centering\small
+\caption{Efficient MDD physical-MCU timing.}
+\label{tab:efficient-mdd-current-mcu}
+\setlength{\tabcolsep}{8pt} % Controls horizontal space between columns
+\begin{tabular}{llrr}
+\toprule
+Board / MCU & Core / FP & MHz & Captured max (ms)\\
+\midrule
+B-L475E-IOT01A / STM32L475VG & M4F / hardware & 80 & 10.8388\\
+nRF52840 DK / nRF52840 & M4F / hardware & 64 & 13.6235\\
+nRF52832 DK / nRF52832 & M4F / hardware & 64 & 19.4250\\
+DWM3001 / nRF52833 & M4F / hardware & 64 & 19.4555\\
+STM32F103RE & M3 / software & 72 & 247.0523\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\small
+\caption{Hardware resource requirements for MDD implementation.}
+\label{tab:mdd-resources}
+\begin{tabular}{lrl}
+\toprule
+Metric & Value & Notes / Scope \\
+\midrule
+Persistent state memory & 5.36 KB & Monitor state \\
+Sampled-layer buffer & 51.20 KB & Peak single-layer input \\
+Total monitor RAM & 56.56 KB & Excludes call stack \\
+\midrule
+Input traffic & 32,000 floats/frame & 128 KB read per frame \\
+Scorer coefficient products & 844 ops/frame & Triangular forms and flatness branch \\
+Temporal-moment cells & $\le$ 3,200/frame & Upper bound (data-dependent) \\
+Flatness patches & $\le$ 4,304/frame & Upper bound (data-dependent) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+
